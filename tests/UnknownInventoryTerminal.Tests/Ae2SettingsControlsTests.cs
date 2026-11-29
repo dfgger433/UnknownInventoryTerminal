@@ -60,18 +60,23 @@ public sealed class Ae2SettingsControlsTests
     [TestMethod]
     public void ExpandedOptionMovesCaptionWithPanelButKeepsTheWholeRowClickable()
     {
+        // At 2× the fallback panel reaches 40 px, but only the first 38 px are clickable.
         var bounds = new Rect(13, 67, 224, 38);
         var outside = new Vector2(bounds.x - 1, bounds.y);
         var edge = new Vector2(bounds.x + bounds.width - 1, bounds.y);
+        var lastClickablePixel = new Vector2(bounds.x + 1, bounds.y + bounds.height - 1);
+        var visualOnlyBorder = new Vector2(bounds.x + 1, bounds.y + bounds.height);
         bool Draw() => _controls.Option(3, bounds, Scale, Text, _label, selected: false);
 
         AssertNoDraw(EventType.Layout, edge, Draw);
+        AssertNoDraw(EventType.MouseDown, visualOnlyBorder, Draw);
+        GUIUtility.hotControl.Should().Be(0);
         AssertPanel(outside, Ae2Image.SettingsOption, offset: 0, 0xFF171920u, Ae2TerminalSkin.Slot);
         AssertPanel(edge, Ae2Image.SettingsOptionHover, offset: 1, 0xFF294F70u, Ae2TerminalSkin.Focus);
         AssertNoDraw(EventType.MouseDown, edge, Draw, consumed: true);
         AssertPanel(edge, Ae2Image.SettingsOptionPressedHover, offset: 2, 0xFF263D5Bu, Ae2TerminalSkin.Focus);
         AssertPanel(outside, Ae2Image.SettingsOptionPressed, offset: 1, 0xFF263D5Bu, Ae2TerminalSkin.Slot);
-        AssertNoDraw(EventType.MouseUp, edge, Draw, consumed: true, clicked: true);
+        AssertNoDraw(EventType.MouseUp, lastClickablePixel, Draw, consumed: true, clicked: true);
         GUIUtility.hotControl.Should().Be(0);
         AssertPanel(edge, Ae2Image.SettingsOptionHover, offset: 1, 0xFF294F70u, Ae2TerminalSkin.Focus);
 
@@ -79,7 +84,7 @@ public sealed class Ae2SettingsControlsTests
         {
             Pass(EventType.Repaint, mouse, Draw).Should().BeFalse();
             var y = bounds.y + offset * Scale;
-            _skin.LastPanel.Should().Be((new Rect(bounds.x, y, bounds.width, (19 - offset) * Scale), face, Scale, fallback));
+            _skin.LastPanel.Should().Be((new Rect(bounds.x, y, bounds.width, (20 - offset) * Scale), face, Scale, fallback));
             _skin.LastFrame.Should().BeNull();
             AssertCaption(new Rect(bounds.x + 4 * Scale, y + Scale, 104 * Scale, 15 * Scale), ink);
         }
