@@ -1,6 +1,6 @@
 # NexusMods 发布文案（Unknown Inventory Terminal）
 
-本文件夹单独存放 [NexusMods](https://www.nexusmods.com/) 发布所需的文案与字段内容，与 GitHub 仓库文档（[DESCRIPTION.md](../DESCRIPTION.md)、[RELEASE-0.5.0.md](../RELEASE-0.5.0.md)）分开维护，避免两套平台的格式互相污染。所有内容依据 [README](../../README.md)、[CHANGELOG](../CHANGELOG.md)、[COMPATIBILITY](../COMPATIBILITY.md)、[LICENSE-AUDIT](../LICENSE-AUDIT.md) 与 [NOTICE](../../assets/unknowninventoryterminal/NOTICE.txt) 编写，未新增任何代码或游戏内功能。
+本文件夹单独存放 [NexusMods](https://www.nexusmods.com/) 发布所需的文案与字段内容，与 GitHub 仓库文档（[DESCRIPTION.md](../DESCRIPTION.md)、[RELEASE-0.5.0.md](../RELEASE-0.5.0.md)）分开维护，避免两套平台的格式互相污染。所有内容依据 [README](../../README.md)、[CHANGELOG](../CHANGELOG.md)、[COMPATIBILITY](../COMPATIBILITY.md)、[LICENSE-AUDIT](../LICENSE-AUDIT.md) 与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)、[暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)编写，未新增任何代码或游戏内功能。
 
 ## 文件清单
 
@@ -33,15 +33,15 @@
 
 ## 发布前置检查（重要）
 
-1. **贴图授权未清前不要上传完整包。** [LICENSE-AUDIT 第 50 行](../LICENSE-AUDIT.md#L50) 与 [NOTICE 第 74–79 行](../../assets/unknowninventoryterminal/NOTICE.txt#L74-L79) 记录：Modernity / CreativeCore 流体滑轨与滑块的底图再分发权利尚未确认，免费公开发布同样受限。请先取得覆盖再分发的授权或替换为原创素材，再上传含贴图的整包。
-2. **代码与贴图许可分离。** 自有代码为 `GPL-3.0-only`；AE2 贴图按 CC BY-NC-SA 3.0、Modernity 贴图按 CC BY-NC-SA 4.0 记录，均不可用主许可证覆盖、不可商用。上传时须随包保留 `LICENSE`、`assets/unknowninventoryterminal/NOTICE.txt` 及其中的署名与许可链接。
+1. **贴图授权未清前不要上传完整包。** [许可审计](../LICENSE-AUDIT.md#发布前检查)与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt#L74-L79)记录：Modernity / CreativeCore 流体滑轨与滑块的底图再分发权利尚未确认，免费公开发布同样受限。请先取得覆盖再分发的授权或替换为原创素材。正在适配的暗色素材也尚未完成公开分发权利核查，见[暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
+2. **代码与贴图许可分离。** 自有代码为 `GPL-3.0-only`；AE2 贴图按 CC BY-NC-SA 3.0、默认包的 Modernity-GTNH-UI 流体贴图按 CC BY-NC-SA 4.0 记录；不用主许可证覆盖贴图许可，商用须另获许可。上传时随包保留 `LICENSE`、各随包材质包的 `NOTICE.txt` 及其中的署名与许可链接。
 3. **版本号一致。** 上传文件名、页面版本号、`src/Directory.Build.props` 的 `<Version>` 三处必须同为 `0.5.0`；本文件夹内的描述不写死版本号之外的未来功能。
 4. **语言选项。** 本模组界面内置 English / 简体中文；Nexus 页面语言建议选 English，并在描述里保留简体中文段落，方便中文玩家阅读。
 5. **截图与视频。** 本文件夹不包含截图。需要上传媒体素材时请在游戏内自行截图，不要使用仓库中与界面无关的贴图源文件。
 
 ## 宣传图素材（本地草稿）
 
-`../../artwork/nexusmods/` 中的 1300×372 头图与 1920×1080 主图是基于离线界面预览 `../../TestResults/terminal-namespace-preview.png` 制作的产品视觉稿，均明确标注「非实机截图」，不能替代当前版本的游戏内截图。公开上传前，建议另拍 0.5.0 当前构建的实机画面，并核对 Nexus 上传器的裁切预览。两张图复用了 Applied Energistics 2 的 GUI 素材：Ridanisaurus Rid、AlgorithmX2 等；素材许可为 CC BY-NC-SA 3.0。改动包括从离线预览裁切、最近邻放大并编排至原创宣传构图。若公开分发，请一并注明来源及上述作者、将改编图按 CC BY-NC-SA 3.0 共享，并遵守署名、非商业及相同方式共享条件；商用须另获许可。详见 `../../assets/unknowninventoryterminal/NOTICE.txt`。
+`../../artwork/nexusmods/` 中的 1300×372 头图与 1920×1080 主图是基于离线界面预览 `../../TestResults/terminal-namespace-preview.png` 制作的产品视觉稿，均明确标注「非实机截图」，不能替代当前版本的游戏内截图。公开上传前，建议另拍 0.5.0 当前构建的实机画面，并核对 Nexus 上传器的裁切预览。两张图复用了 Applied Energistics 2 的 GUI 素材：Ridanisaurus Rid、AlgorithmX2 等；素材许可为 CC BY-NC-SA 3.0。改动包括从离线预览裁切、最近邻放大并编排至原创宣传构图。若公开分发，请一并注明来源及上述作者、将改编图按 CC BY-NC-SA 3.0 共享，并遵守署名、非商业及相同方式共享条件；商用须另获许可。详见[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)。
 
 ## 维护约定
 
