@@ -82,6 +82,8 @@ namespace UnknownInventoryTerminal
             _pointer.y = Screen.height - _pointer.y;
             _title.text = TerminalText.Get("terminal.title");
             _status.text = status;
+            _title.color = _skin.ContrastInk(Ae2Image.Header, Ae2TerminalSkin.Ink);
+            _status.color = _skin.ContrastInk(Ae2Image.Bottom, Ae2TerminalSkin.Ink);
             Place(_title, Area(Ae2TerminalLayout.Rail + 7, 2, 46, 15), 8);
             Place(_status, Area(Ae2TerminalLayout.Rail + Ae2TerminalLayout.Inset, layout.StatusTop, 62,
                 Ae2TerminalLayout.StatusHeight), 6);
@@ -129,6 +131,8 @@ namespace UnknownInventoryTerminal
             if (!iconVisible)
             {
                 visual.Fallback.text = fallback;
+                var face = Ae2ToolbarAppearance.Face(hovered, focused == button, pressed == button, enabled);
+                visual.Fallback.color = _skin.ContrastInk(face, Ae2TerminalSkin.Ink, muted: !enabled);
                 visual.Fallback.fontSize = 8 * _layout.Scale;
             }
             if (hovered) _hint.Offer(hit, hint, hintBelow);

@@ -36,7 +36,7 @@ Credits
 
 ## 发布阻断项（上传前必须确认）
 
-[许可审计](../LICENSE-AUDIT.md#发布前检查)与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt#L74-L79)记录：流体滑轨与滑块所用的 CreativeCore 底图，其再分发权利尚未确认，免费公开发布同样受限。**在取得涵盖底图的授权或替换为原创素材之前，不要上传含贴图的整包。** [暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)另行记载正在适配的素材，其公开分发权利也尚未确认。若要先发布，可考虑只发布权利已清的代码部分，并在页面明确说明贴图不在包内。
+[许可审计](../LICENSE-AUDIT.md#发布前检查)与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt#L74-L79)记录：流体滑轨与滑块所用的 CreativeCore 底图，其再分发权利尚未确认，免费公开发布同样受限。**在取得涵盖底图的授权或替换为原创素材之前，不要上传含贴图的整包。** [暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)另行记录暗色适配素材，其公开分发权利也尚未确认。若要先发布，可考虑只发布权利已清的代码部分，并在页面明确说明贴图不在包内。
 
 ## 署名清单（与压缩包内 NOTICE 一致）
 

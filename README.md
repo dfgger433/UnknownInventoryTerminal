@@ -59,9 +59,9 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 ## GUI 资源
 
-终端只从插件 DLL 同级的 `assets/unknowninventoryterminal/` 读取资源。[贴图](assets/unknowninventoryterminal/textures/)和[终端屏幕描述](assets/unknowninventoryterminal/screens/terminals/terminal.json)共用这一命名空间。旧目录及旧的无命名空间纹理引用不再读取；升级时请按[贴图替换说明](assets/unknowninventoryterminal/README.md)迁移自定义资源。
+在终端左侧打开 **设置 → UI 材质**，可在原有默认材质与 Modernity 暗色间切换。选择立即生效并保存；暗色包没提供的贴图按控件回退默认。插件从 DLL 同级的 `resourcepacks/` 读取材质包，原有 PNG 已原样迁入[默认包贴图目录](resourcepacks/default/assets/unknowninventoryterminal/textures/)。升级迁移、自制材质和索引格式见[材质包结构规范](docs/MATERIAL-PACK-STRUCTURE.md)。
 
-资源沿用 NeoForge 的命名空间目录约定，贴图按 `terminal`、`settings`、`storage`、`fluid`、`widgets` 用途归类。底板和按钮图集包含本地修改，界面在运行时裁切和重组。现有贴图不能随代码统一改授权；逐项来源及限制见[贴图授权说明](assets/unknowninventoryterminal/NOTICE.txt)。
+包内沿用 NeoForge 的命名空间约定，贴图按 `terminal`、`settings`、`storage`、`fluid`、`widgets` 用途归类，界面在运行时裁切和重组。逐项来源和许可见[默认包素材声明](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)与[暗色包素材声明](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
 
 ## 鸣谢
 
@@ -74,9 +74,9 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 **代码：** 本项目自有代码（含插件、Core、测试、工具和构建脚本）采用 [GNU GPL v3.0](LICENSE)，SPDX 标识为 `GPL-3.0-only`。发布插件 DLL 时，须随附许可证并按 GPLv3 第 6 节提供同版本的对应源码；第三方依赖保留各自许可证。
 
-**贴图：** 贴图不纳入代码的 GPLv3 授权。AE2 贴图及本地改编保留 **CC BY-NC-SA 3.0**；Modernity 贴图按 **CC BY-NC-SA 4.0** 记录。两种非商业条款只适用于相应素材，不限制 GPL 代码的商业使用。具体归属见[贴图授权说明](assets/unknowninventoryterminal/NOTICE.txt)。
+**贴图：** 贴图不纳入代码的 GPLv3 授权。AE2 贴图及本地改编和 Modernity 暗色素材按 **CC BY-NC-SA 3.0** 记录；默认包的 Modernity 流体滑块和滑轨修订按 **CC BY-NC-SA 4.0** 记录，不代表 CreativeCore 底图权利已确认。具体归属见[默认包素材声明](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)与[暗色包素材声明](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
 
-**发布：** 当前整包即使免费也暂不宜公开分发。先确认 Modernity 流体滑轨、滑块所用 CreativeCore 底图的再分发权限，或换成原创素材，再按[发布清单](docs/LICENSE-AUDIT.md)核对代码和贴图是否可作为独立材料分发。
+**发布：** 当前整包不宜公开分发。先确认流体滑轨、滑块的 CreativeCore 底图和 Modernity 暗色素材的再分发条件，或换成原创素材，再按[许可审计与发布清单](docs/LICENSE-AUDIT.md)核对代码和贴图是否可作为独立材料分发。
 
 ## 文档
 

@@ -17,7 +17,7 @@ Windows WPF 桌面工具，直接编译链接模组的 `Ae2ScreenStyle` 与 `Ae2
 .\dist\TexturePreviewer\TexturePreviewer.exe
 ```
 
-发布产物启动后会向上查找 `assets/unknowninventoryterminal/`，并优先监视[仓库内的源资源](../../assets/unknowninventoryterminal/)，不会把 `dist` 下的构建副本当成项目源文件；开发运行时也使用同一目录。也可用“选择资源目录”选取符合新格式的资源根目录（直接包含 `screens` 与 `textures`）：
+发布产物启动后会向上查找 `resourcepacks/default/assets/unknowninventoryterminal/`，并优先监视[仓库内的默认包源资源](../../resourcepacks/default/assets/unknowninventoryterminal/)，不会把 `dist` 下的构建副本当成项目源文件；开发运行时也使用同一目录。也可用“选择资源目录”选取同时包含 `screens` 和 `textures` 的资源根目录。预览器不模拟游戏中的多包回退；仅提供覆盖贴图的包不能单独直接预览：
 
 ```text
 unknowninventoryterminal/

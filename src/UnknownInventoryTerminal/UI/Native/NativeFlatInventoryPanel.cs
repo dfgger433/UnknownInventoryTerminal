@@ -337,6 +337,29 @@ namespace UnknownInventoryTerminal
             else if (_root) _root!.SetActive(false);
         }
 
+        // Only replace presentation resources. The same canvas, extension root, item
+        // buttons, pins, selection and search state survive a pack change.
+        internal void RefreshSkin()
+        {
+            if (!_root) return;
+            FluidDialog?.Dispose();
+            FluidDialog = null;
+            _itemTooltip?.Hide();
+            _controlHint?.Hide();
+            _skin.Apply(_pinnedRow!.GetComponent<Image>(), Ae2Image.PinnedRow, Ae2TerminalSkin.Slot);
+            _skin.Apply(_pinnedGutter!, Ae2Image.PinnedRowGutter, Ae2TerminalSkin.Shell);
+            _skin.Apply(_grooveTop!, Ae2Image.ScrollGrooveTop, Ae2TerminalSkin.Shell);
+            _skin.Apply((Image)_pinPager!.targetGraphic, Ae2Image.Search, Ae2TerminalSkin.Slot);
+            _skin.Apply(_thumb!, _thumbEnabled ? Ae2Image.Thumb : Ae2Image.ThumbDisabled, Ae2TerminalSkin.Slot);
+            _empty!.color = _skin.ContrastInk(Ae2Image.Row, Ae2TerminalSkin.Ink);
+            ApplyBarArt(_toolbarParts, Ae2Image.VerticalButtonsBg, flushWithBoardTop: true);
+            ApplyBarArt(_actionBarParts, _actionBarArt, flushWithBoardTop: false);
+            foreach (var tile in _tiles.Values)
+                if (tile.Button) _skin.ApplyButtonFace(tile.Button.GetComponent<Image>());
+            _loadout.RefreshSkin();
+            ApplyLayout();
+        }
+
         private void EnsureExtensionRoot()
         {
             if (_extensionRoot) return;
@@ -443,6 +466,7 @@ namespace UnknownInventoryTerminal
             _skin.Apply(_thumb, Ae2Image.ThumbDisabled, Ae2TerminalSkin.Slot);
 
             _empty = CreateText(panel.transform, "Empty storage", 17, TextAlignmentOptions.Center);
+            _empty.color = _skin.ContrastInk(Ae2Image.Row, Ae2TerminalSkin.Ink);
             _lower = Add(panel.transform, "Container storage base").GetComponent<RectTransform>();
             _loadout.Attach(_lower);
             _actionBar = Add(_root.transform, "AE2 drag action controls").GetComponent<RectTransform>();

@@ -94,6 +94,7 @@ namespace UnknownInventoryTerminal
         {
             _main = AddSection(parent, "Main inventory", false);
             _heading = NativeFlatInventoryPanel.CreateText(parent, "Equipment heading", 12, TextAlignmentOptions.MidlineRight);
+            _heading.color = _skin.ContrastInk(Ae2Image.Bottom, Ae2TerminalSkin.Ink);
             _worn = AddSection(parent, "Equipment slots", true);
         }
 
@@ -128,6 +129,17 @@ namespace UnknownInventoryTerminal
                 width, layout.EquipmentRows * pitch));
             NativeFlatInventoryPanel.Position(_main, new Rect(left, Ae2TerminalLayout.MainOffset * scale,
                 width, layout.MainRows * pitch));
+        }
+
+        internal void RefreshSkin()
+        {
+            _heading.color = _skin.ContrastInk(Ae2Image.Bottom, Ae2TerminalSkin.Ink);
+            foreach (var cell in _mainCells.Concat(_equipmentCells))
+            {
+                cell.Caption.color = SlotInk(cell.Face.color.a > 0);
+                if (cell.Button) PaintButtonFace(cell.Button!);
+                if (cell.UnavailableBadge) UpdateUnavailableBadge(cell, cell.BaseUnavailable);
+            }
         }
 
         internal void Reset()
@@ -329,10 +341,14 @@ namespace UnknownInventoryTerminal
             cell.Caption.transform.SetAsLastSibling();
             UpdateUnavailableBadge(cell, unavailable);
             cell.Caption.text = caption;
+            cell.Caption.color = SlotInk(activeHand);
             cell.Caption.fontSize = (index >= 0 ? 6 : 5) * scale;
             cell.Caption.alignment = index >= 0 ? TextAlignmentOptions.BottomRight : TextAlignmentOptions.Center;
             NativeFlatInventoryPanel.Stretch(cell.Caption.rectTransform, Vector2.one * scale, -Vector2.one * 2 * scale);
         }
+
+        private Color SlotInk(bool activeHand) =>
+            activeHand ? Ae2TerminalSkin.Ink : _skin.ContrastInk(Ae2Image.Bottom, Ae2TerminalSkin.Ink);
 
         private void UpdateUnavailableBadge(LoadoutCell cell, bool unavailable)
         {
@@ -382,13 +398,18 @@ namespace UnknownInventoryTerminal
             var button = root.GetComponent<InvButton>();
             button.centerButtons = false;
             button.woundView = false;
-            var image = root.GetComponent<Image>();
-            _skin.ApplyButtonFace(image);
-            // Body buttons overwrite image.sprite every native UpdateGraphic(). Keep both faces transparent.
-            button.normalSprite = button.mutedSprite = image.sprite;
+            PaintButtonFace(button);
             foreach (var child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = cell.gameObject.layer;
             foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
             return button;
+        }
+
+        private void PaintButtonFace(InvButton button)
+        {
+            var image = button.GetComponent<Image>();
+            _skin.ApplyButtonFace(image);
+            // Body buttons overwrite image.sprite every native UpdateGraphic(). Keep both faces transparent.
+            button.normalSprite = button.mutedSprite = image.sprite;
         }
 
         private static void HideExtra(List<LoadoutCell> cells, int count)

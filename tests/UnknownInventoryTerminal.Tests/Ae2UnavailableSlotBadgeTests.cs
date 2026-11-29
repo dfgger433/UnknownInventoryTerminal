@@ -12,7 +12,7 @@ public sealed class Ae2UnavailableSlotBadgeTests
     public void BadgeUsesTheCleanStatesAtlasCrop()
     {
         var style = Ae2ScreenStyle.Parse(System.IO.File.ReadAllText(
-            TerminalAssets.ScreenPath(System.IO.Path.Combine(System.AppContext.BaseDirectory, "assets", "unknowninventoryterminal"))));
+            TerminalAssets.ScreenPath(TerminalAssets.RootUnder(AppContext.BaseDirectory))));
         style.TryGet(Ae2Image.UnavailableSlotBadge, out var region).Should().BeTrue();
         (region.Texture, region.X, region.Y, region.Width, region.Height).Should().Be(("gui/terminal/terminal_controls.png", 16, 97, 16, 16));
     }

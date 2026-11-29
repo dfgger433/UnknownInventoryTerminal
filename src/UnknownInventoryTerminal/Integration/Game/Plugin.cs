@@ -51,12 +51,14 @@ namespace UnknownInventoryTerminal
             Instance = this; Log = Logger;
             _harmony = new Harmony(PluginGuid);
             TerminalText.Initialize(Info.Location, message => Logger.LogWarning(message));
-            SettingsBridge.Initialize(Config);
+            var packs = TerminalTexturePacks.Discover(TerminalAssets.PacksUnder(System.IO.Path.GetDirectoryName(Info.Location)!),
+                message => Logger.LogWarning(message));
+            SettingsBridge.Initialize(Config, packs);
             ContainerPlacement.Initialize(Config);
             SettingsMenuLayoutPatch.Install(_harmony, Logger);
             _inputReady = GamePatches.Apply(_harmony, Logger);
             _shield = new InputShield();
-            _terminalSkin = new Ae2TerminalSkin(Logger);
+            _terminalSkin = new Ae2TerminalSkin(Logger, packs[0], SettingsBridge.SelectedTexturePack);
             _nativePanel = new NativeFlatInventoryPanel(Logger, _terminalSkin);
             _window = new TerminalWindow(_terminalSkin, GameInventoryAdapter.Capture, _nativePanel.EquipmentCount,
                 entries => _nativePanel.SetEntries(entries),
@@ -68,6 +70,8 @@ namespace UnknownInventoryTerminal
         private void Update()
         {
             if (_window == null) return;
+            if (!FluidBlocksInput && _terminalSkin!.SelectPack(SettingsBridge.SelectedTexturePack))
+                _nativePanel?.RefreshSkin();
             var fluidDialog = _nativePanel?.FluidDialog;
             fluidDialog?.AdvanceInputFrame();
             if (IsVisible)

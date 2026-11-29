@@ -13,7 +13,7 @@ namespace UnknownInventoryTerminal.Tests;
 [TestClass]
 public sealed class Ae2ScreenStyleTests
 {
-    private static readonly string BundledAssetRoot = Path.Combine(AppContext.BaseDirectory, "assets", "unknowninventoryterminal");
+    private static readonly string BundledAssetRoot = TerminalAssets.RootUnder(AppContext.BaseDirectory);
 
     [TestMethod]
     public void MigratedTerminalStyleDefinesEveryImageAndFitsItsPng()
@@ -45,6 +45,60 @@ public sealed class Ae2ScreenStyleTests
             var (width, height) = ReadPngDimensions(texturePath);
             region.Fits(width, height).Should().BeTrue(
                 $"{image} source rectangle [{region.X}, {region.Y}, {region.Width}, {region.Height}] must fit {region.Texture} ({width}x{height})");
+        }
+    }
+
+    [TestMethod]
+    public void BundledDarkBoardKeepsOriginalAlphaAndGridContrast()
+    {
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        const string board = "gui/terminal/terminal_background.png";
+        using var standard = PngPixels.Read(TextureFilePath(board));
+        using var dark = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, board));
+        // The stepped upper board and the pinned-row strip must not fill transparent pixels.
+        for (var y = 0; y < 222; y++)
+        for (var x = 0; x < Ae2TerminalLayout.BoardWidth; x++)
+            dark.Alpha(x, y).Should().Be(standard.Alpha(x, y), $"alpha at ({x}, {y})");
+        var panel = dark.Pixel(20, 10);
+        var r = (int)(panel & 255);
+        var g = (int)((panel >> 8) & 255);
+        var b = (int)((panel >> 16) & 255);
+        (0.2126 * r + 0.7152 * g + 0.0722 * b).Should().BeLessThan(100, "the dark title area must support light text");
+        var layout = new Ae2TerminalLayout(1280, 720);
+        foreach (var top in new[] { Ae2TerminalLayout.Header, layout.EquipmentTop, layout.MainTop, 204 })
+        {
+            dark.Pixel(Ae2TerminalLayout.Inset, top).Should().NotBe(dark.Pixel(Ae2TerminalLayout.Inset + 6, top + 6),
+                $"a slot edge and interior must remain distinguishable at board row {top}");
+        }
+    }
+
+    [TestMethod]
+    public void BundledDarkSearchFocusIsVisibleWithoutChangingTheHitBox()
+    {
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        using var dark = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, "gui/widgets/text_field.png"));
+        var pairs = from y in Enumerable.Range(0, 12) from x in Enumerable.Range(0, 128) select (x, y);
+        pairs.Should().Contain(p => dark.Pixel(p.x, p.y) != dark.Pixel(p.x, p.y + 24));
+        pairs.Should().OnlyContain(p => dark.Alpha(p.x, p.y) == dark.Alpha(p.x, p.y + 24));
+    }
+
+    [TestMethod]
+    public void BundledDarkDropdownKeepsTheRuntimeRecolorableChevron()
+    {
+        var style = ReadBundledStyle();
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        var overlayPath = TerminalAssets.ScreenPath(darkRoot);
+        var overlay = File.Exists(overlayPath) ? Ae2ScreenStyle.Parse(File.ReadAllText(overlayPath), allowMissing: true) : null;
+        foreach (var face in Enum.GetValues<Ae2Image>().Where(id => id.ToString().StartsWith("SettingsDropDown", StringComparison.Ordinal)))
+        {
+            if (overlay == null || !overlay.TryGet(face, out var region)) style.TryGet(face, out region).Should().BeTrue();
+            using var png = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, region.Texture));
+            bool open = face.ToString().StartsWith("SettingsDropDownOpen", StringComparison.Ordinal);
+            Ae2DropdownAppearance.HasChevron(region.Width, region.Height, open, (x, y) =>
+            {
+                var abgr = png.Pixel(region.X + x, region.Y + y);
+                return (abgr & 0xFF00FF00u) | ((abgr & 0x00FF0000u) >> 16) | ((abgr & 0xFFu) << 16);
+            }).Should().BeTrue($"{face} should recognize and tint the same opening/closing chevron as its caption");
         }
     }
 
@@ -215,14 +269,35 @@ public sealed class Ae2ScreenStyleTests
     [DataRow(4)]
     public void ExpandedSettingsOptionsStayJoinedAndDoNotCoverTheNextField(int rows)
     {
-        var list = Ae2SettingsLayout.ListY(placement: false);
-        list.Should().Be(Ae2SettingsLayout.LanguageY + Ae2SettingsLayout.FieldHeight);
-        var placement = Ae2SettingsLayout.FieldY(placement: true, rows);
-        (placement - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(list + rows * Ae2SettingsLayout.OptionHeight);
-        var toggle = Ae2SettingsLayout.KeepDraggingY(rows);
-        (placement + Ae2SettingsLayout.FieldHeight).Should().BeLessThan(toggle);
-        (Ae2SettingsLayout.ListY(placement: true) + rows * Ae2SettingsLayout.OptionHeight).Should().BeLessThan(toggle);
+        var languageList = Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.LanguageY);
+        var placement = Ae2SettingsLayout.PlacementFieldY(rows);
+        (placement - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(languageList + rows * Ae2SettingsLayout.OptionHeight);
+        var texturePack = Ae2SettingsLayout.TexturePackFieldY(0, rows);
+        (texturePack - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(
+            Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + rows * Ae2SettingsLayout.OptionHeight);
+        var toggle = Ae2SettingsLayout.KeepDraggingY(0, 0, rows);
+        (texturePack + Ae2SettingsLayout.FieldHeight).Should().BeLessThan(toggle);
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + rows * Ae2SettingsLayout.OptionHeight)
+            .Should().BeLessThan(toggle);
         (toggle + Ae2SettingsLayout.KeepDraggingHeight).Should().BeLessThan(Ae2SettingsLayout.PageHeight(rows));
+    }
+
+    [TestMethod]
+    public void MaterialDropdownRowsStayAboveTheBottomToggleWhenExpanded()
+    {
+        const int rows = 2;
+        var placementAfterLanguage = Ae2SettingsLayout.PlacementFieldY(languageRows: rows);
+        var texturePackAfterPlacement = Ae2SettingsLayout.TexturePackFieldY(languageRows: 0, placementRows: rows);
+        var toggleAfterTexturePack = Ae2SettingsLayout.KeepDraggingY(languageRows: 0, placementRows: 0, texturePackRows: rows);
+
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.LanguageY) + rows * Ae2SettingsLayout.OptionHeight)
+            .Should().BeLessThanOrEqualTo(placementAfterLanguage - Ae2SettingsLayout.LabelHeight);
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + rows * Ae2SettingsLayout.OptionHeight)
+            .Should().BeLessThanOrEqualTo(texturePackAfterPlacement - Ae2SettingsLayout.LabelHeight);
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + rows * Ae2SettingsLayout.OptionHeight)
+            .Should().BeLessThanOrEqualTo(toggleAfterTexturePack);
+        (toggleAfterTexturePack + Ae2SettingsLayout.KeepDraggingHeight)
+            .Should().BeLessThan(Ae2SettingsLayout.PageHeight(rows));
     }
 
     [TestMethod]
@@ -292,7 +367,8 @@ public sealed class Ae2ScreenStyleTests
     public void CodeAndArtworkLicensesStaySeparateAndCreativeCorePermissionIsDocumented()
     {
         var repository = FindRepositoryRoot(AppContext.BaseDirectory);
-        var licensePath = Path.Combine(repository, "assets", "unknowninventoryterminal", "licenses", "modernity", "LICENSE.txt");
+        var assetRoot = TerminalAssets.RootUnder(repository);
+        var licensePath = Path.Combine(assetRoot, "licenses", "modernity", "LICENSE.txt");
         File.Exists(licensePath).Should().BeTrue();
         var licenseBytes = File.ReadAllBytes(licensePath);
         licenseBytes.Length.Should().Be(20849);
@@ -303,7 +379,7 @@ public sealed class Ae2ScreenStyleTests
         var codeLicense = File.ReadAllText(Path.Combine(repository, "LICENSE"));
         codeLicense.Should().Contain("GNU GENERAL PUBLIC LICENSE").And.Contain("Version 3, 29 June 2007")
             .And.Contain("END OF TERMS AND CONDITIONS");
-        var notice = File.ReadAllText(Path.Combine(repository, "assets", "unknowninventoryterminal", "NOTICE.txt"));
+        var notice = File.ReadAllText(Path.Combine(assetRoot, "NOTICE.txt"));
         var normalizedNotice = System.Text.RegularExpressions.Regex.Replace(notice, @"\s+", " ");
         normalizedNotice.Should().Contain("GPL-3.0-only").And.Contain("does not relicense the textures")
             .And.Contain("https://creativecommons.org/licenses/by-nc-sa/3.0/")
@@ -312,19 +388,24 @@ public sealed class Ae2ScreenStyleTests
 
         var project = File.ReadAllText(Path.Combine(repository, "src", "UnknownInventoryTerminal", "UnknownInventoryTerminal.csproj"));
         project.Should().Contain("Include=\"..\\..\\LICENSE\" Link=\"LICENSE\"");
-        project.Should().Contain("assets\\unknowninventoryterminal\\licenses\\modernity\\LICENSE.txt");
-        project.Should().Contain("assets\\unknowninventoryterminal\\textures\\%(RecursiveDir)");
-        var installer = File.ReadAllText(Path.Combine(repository, "scripts", "Install.ps1"));
-        installer.Should().Contain("'LICENSE',");
-        installer.Should().Contain("licenses\\modernity\\LICENSE.txt");
-        installer.Should().Contain("textures\\gui\\fluid\\fluid_slider_rail.png");
-        installer.Should().Contain("textures\\gui\\fluid\\fluid_slider_thumb.png");
+        project.Should().Contain("RuntimeFiles.props").And.Contain("@(BundledResourceFile");
+        var scripts = Path.Combine(repository, "scripts");
+        var installer = File.ReadAllText(Path.Combine(scripts, "Install.ps1"));
+        installer.Should().Contain("RuntimeFiles.ps1").And.Contain("Get-RuntimeFiles");
+        var runtimeFiles = File.ReadAllText(Path.Combine(scripts, "RuntimeFiles.ps1"));
+        runtimeFiles.Should().Contain("'LICENSE'").And.Contain("RuntimeFiles.props");
+        var manifest = System.Xml.Linq.XDocument.Load(Path.Combine(scripts, "RuntimeFiles.props"));
+        var bundled = manifest.Descendants("BundledResourceFile").Select(file => (string?)file.Attribute("Include"));
+        const string root = "resourcepacks/default/assets/unknowninventoryterminal/";
+        bundled.Should().Contain(root + "licenses/modernity/LICENSE.txt")
+            .And.Contain(root + "textures/gui/fluid/fluid_slider_rail.png")
+            .And.Contain(root + "textures/gui/fluid/fluid_slider_thumb.png");
     }
 
     private static string FindRepositoryRoot(string start)
     {
         for (var directory = new DirectoryInfo(start); directory != null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, "assets", "unknowninventoryterminal", "licenses", "modernity", "LICENSE.txt")))
+            if (File.Exists(Path.Combine(directory.FullName, "scripts", "RuntimeFiles.props")))
                 return directory.FullName;
         throw new DirectoryNotFoundException("Could not find the project assets from the test output directory.");
     }

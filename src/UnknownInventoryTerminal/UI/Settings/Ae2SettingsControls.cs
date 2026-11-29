@@ -62,6 +62,7 @@ namespace UnknownInventoryTerminal
         private void DrawDropdown(Rect bounds, int scale, string text, GUIStyle label, bool open, bool enabled, bool hovered, bool pressed)
         {
             var (face, ink, fill) = Ae2DropdownAppearance.Field(open, enabled, hovered, pressed);
+            ink = _skin.ContrastInk(face, ink, muted: !enabled);
             var frameHeight = _skin.SourceSize(face)?.y ?? Ae2DropdownAppearance.BundledFieldHeight(face);
             var (top, height, caption) = Ae2DropdownAppearance.FieldLayout(frameHeight, scale);
             // The frame includes the arrow. The caption uses exactly the same origin,
@@ -109,6 +110,7 @@ namespace UnknownInventoryTerminal
                     // Only the row that received the press can depress; do not move the hit rectangle.
                     var face = Ae2DropdownAppearance.Option(enabled, hover, pressed: captured && hover, selected);
                     var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
+                    ink = _skin.ContrastInk(face, ink, muted: !enabled);
                     var painted = new Rect(bounds.x, bounds.y + top, bounds.width, height);
                     _skin.DrawPanel(painted, face, scale, enabled && (hover || selected) ? Ae2TerminalSkin.Focus : Ae2TerminalSkin.Slot);
                     DrawFittedText(new Rect(bounds.x + caption.X, bounds.y + caption.Y, caption.Width, caption.Height),

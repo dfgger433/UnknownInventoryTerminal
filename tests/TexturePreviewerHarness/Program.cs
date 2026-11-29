@@ -23,10 +23,10 @@ internal static class Program
             // The real window has a short atlas pane; make it even shorter on the second pass.
             // Expected crops come from the shipped screen JSON, so redrawn atlases only need their JSON kept in sync.
             var screen = FindScreenJson();
-            var project = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(screen)!, "..", "..", "..", ".."));
+            var sourceRoot = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(screen)!, "..", ".."));
+            var project = Path.GetFullPath(Path.Combine(sourceRoot, "..", "..", "..", ".."));
             var findRoot = typeof(MainWindow).GetMethod("FindDefaultResourceRoot", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
             var fromPublish = findRoot.Invoke(null, new object[] { Path.Combine(project, "dist", "TexturePreviewer") });
-            var sourceRoot = Path.Combine(project, "assets", "unknowninventoryterminal");
             if (!Equals(fromPublish, sourceRoot) || ((TextBlock)window.FindName("FolderLabel")).Text != sourceRoot)
                 throw new InvalidOperationException($"Both development and published previewers must watch {sourceRoot}; published root: {fromPublish}.");
             if (((TextBox)window.FindName("StatusBox")).Text != "屏幕定义和所有图集区域均有效。")
@@ -86,10 +86,10 @@ internal static class Program
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            var path = Path.Combine(directory.FullName, "assets", "unknowninventoryterminal", "screens", "terminals", "terminal.json");
+            var path = UnknownInventoryTerminal.TerminalAssets.ScreenPath(UnknownInventoryTerminal.TerminalAssets.RootUnder(directory.FullName));
             if (File.Exists(path)) return path;
         }
-        throw new FileNotFoundException("assets/unknowninventoryterminal/screens/terminals/terminal.json was not found above the harness output.");
+        throw new FileNotFoundException("The default resource pack's terminal.json was not found above the harness output.");
     }
 
     private static void CheckLegacyRootIsIgnored(System.Reflection.MethodInfo findRoot, string sourceRoot)

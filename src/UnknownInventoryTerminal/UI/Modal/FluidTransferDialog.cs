@@ -49,6 +49,7 @@ namespace UnknownInventoryTerminal
             _frameTopBorder.color = _frameTopBorder.sprite ? Color.white : Ae2TerminalSkin.Shell;
             _title = Label(_frame.transform, "Transfer title", TextAlignmentOptions.Left);
             _title.fontStyle = FontStyles.Bold;
+            _title.color = _skin.SettingsInk;
 
             var amountHit = Picture(_frame.transform, "Millilitre input");
             amountHit.color = Color.clear;
@@ -79,6 +80,7 @@ namespace UnknownInventoryTerminal
             _amount.onSubmit.AddListener(_ => _submitPending = IsOpen);
             _limit = Label(_frame.transform, "Maximum and units", TextAlignmentOptions.Left);
             _limit.enableAutoSizing = true;
+            _limit.color = _skin.SettingsInk;
 
             var sliderHit = Picture(_frame.transform, "Millilitre slider");
             sliderHit.color = Color.clear;
@@ -241,9 +243,10 @@ namespace UnknownInventoryTerminal
         private void PaintAmount()
         {
             _amountFocused = _amount.isFocused;
-            _skin.Apply(_amountFace, _amountFocused ? Ae2Image.SearchFocused : Ae2Image.Search, Ae2TerminalSkin.Slot);
+            var face = _amountFocused ? Ae2Image.SearchFocused : Ae2Image.Search;
+            _skin.Apply(_amountFace, face, Ae2TerminalSkin.Slot);
             if (_amountFocused) _amountFace.color = _amountFace.sprite ? Ae2TerminalSkin.Slot : Ae2TerminalSkin.Ink;
-            _amountText.color = _amountFocused ? Color.white : Ae2TerminalSkin.Ink;
+            _amountText.color = _skin.ContrastInk(face, _amountFocused ? Color.white : Ae2TerminalSkin.Ink);
         }
 
         private void Layout()
@@ -359,7 +362,8 @@ namespace UnknownInventoryTerminal
                 }
                 NativeFlatInventoryPanel.Stretch(_face.rectTransform, Vector2.zero, Vector2.zero);
                 NativeFlatInventoryPanel.Stretch(Caption.rectTransform, new Vector2(_scale, 2 * _scale), new Vector2(-_scale, 0));
-                Caption.color = state == SelectionState.Disabled ? Color.white : Ae2TerminalSkin.Ink;
+                var disabled = state == SelectionState.Disabled;
+                Caption.color = _skin.ContrastInk(face, disabled ? Color.white : Ae2TerminalSkin.Ink, muted: disabled);
             }
         }
     }

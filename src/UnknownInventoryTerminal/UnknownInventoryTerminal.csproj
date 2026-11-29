@@ -10,13 +10,12 @@
     <OutputPath>$(MSBuildThisFileDirectory)..\..\dist\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
+  <Import Project="..\..\scripts\RuntimeFiles.props" />
   <ItemGroup>
     <ProjectReference Include="..\UnknownInventoryTerminal.Core\UnknownInventoryTerminal.Core.csproj" />
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\assets\unknowninventoryterminal\NOTICE.txt" Link="assets\unknowninventoryterminal\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\assets\unknowninventoryterminal\licenses\modernity\LICENSE.txt" Link="assets\unknowninventoryterminal\licenses\modernity\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\assets\unknowninventoryterminal\screens\**\*.json" Link="assets\unknowninventoryterminal\screens\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\assets\unknowninventoryterminal\textures\**\*.png" Link="assets\unknowninventoryterminal\textures\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <BundledResourceFile Update="@(BundledResourceFile)" Link="%(Identity)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="@(BundledResourceFile->'$(MSBuildThisFileDirectory)..\..\%(Identity)')" />
     <Content Include="..\..\Lang\*.json" Link="Lang\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="..\..\Lang\en_us.json" LogicalName="UnknownInventoryTerminal.Lang.en_us.json" />
     <Reference Include="$(Managed)\UnityEngine*.dll"><Private>false</Private></Reference>

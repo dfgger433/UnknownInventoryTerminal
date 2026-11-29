@@ -34,36 +34,10 @@ if ($version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-
     throw "Missing or invalid release version in $versionFile."
 }
 
-# Match the mandatory runtime files in Install.ps1. Do not include optional
-# language packs, debug files, or other files that merely happen to be in dist.
-$assets = 'assets/unknowninventoryterminal'
-$files = @(
-    "$modName.dll"
-    "$modName.Core.dll"
-    'LICENSE'
-    'Lang/en_us.json'
-    'Lang/zh_cn.json'
-    "$assets/NOTICE.txt"
-    "$assets/licenses/modernity/LICENSE.txt"
-    "$assets/screens/terminals/terminal.json"
-    "$assets/textures/gui/terminal/terminal_background.png"
-    "$assets/textures/gui/terminal/terminal_controls.png"
-    "$assets/textures/gui/widgets/text_field.png"
-    "$assets/textures/gui/settings/settings_background.png"
-    "$assets/textures/gui/settings/toggle.png"
-    "$assets/textures/gui/settings/cpu_selector.png"
-    "$assets/textures/gui/widgets/button.png"
-    "$assets/textures/gui/widgets/button_highlighted.png"
-    "$assets/textures/gui/widgets/drop_down_list.png"
-    "$assets/textures/gui/storage/scroll_thumb.png"
-    "$assets/textures/gui/storage/scroll_thumb_disabled.png"
-    "$assets/textures/gui/widgets/transparent_button.png"
-    "$assets/textures/gui/widgets/vertical_button_bar.png"
-    "$assets/textures/gui/widgets/vertical_button_bar_variant.png"
-    "$assets/textures/gui/widgets/vertical_button_bar_bottom.png"
-    "$assets/textures/gui/fluid/fluid_slider_rail.png"
-    "$assets/textures/gui/fluid/fluid_slider_thumb.png"
-)
+# Match the install allowlist. Do not include optional languages, debug files,
+# local texture packs, or artwork that merely happens to be in the build output.
+. (Join-Path $PSScriptRoot 'RuntimeFiles.ps1')
+$files = @(Get-RuntimeFiles)
 $dependencyLicense = Join-Path $PSScriptRoot 'licenses\LGPL-3.0.txt'
 
 Add-Type -AssemblyName System.IO.Compression
@@ -88,6 +62,7 @@ try {
         Pop-Location
     }
 
+    $null = Get-BundledPackIndex $buildDir
     $pendingZip = Join-Path $stagingDir.FullName $zipName
     $archive = [IO.Compression.ZipFile]::Open($pendingZip, [IO.Compression.ZipArchiveMode]::Create)
     try {

@@ -1,0 +1,44 @@
+Unknown Inventory Terminal — Modernity Dark GUI pack provenance
+
+This pack contains dark adaptations for Unknown Inventory Terminal. The terminal
+board, controls, settings, and widget atlases retain the authored dimensions,
+source rectangles, transparent pixels, and state geometry from the default pack.
+Surface colors were adapted from the corresponding Applied Energistics 2 GUI
+material in Modernity-GTNH-Dark-UI. Dropdown faces are darkened for normal,
+disabled, hover, selected, and pressed states. The existing #413F54 chevron
+marker pixels remain at their authored atlas coordinates for runtime caption
+color restamping.
+
+Modernity-GTNH-Dark-UI source
+https://github.com/ModernityGTNH/Modernity-GTNH-Dark-UI
+License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+
+The dark palette reference files were read from the supplied local source tree
+H:\资源\ae2 ui\Modernity-GTNH-Dark-UI, including:
+- assets/appliedenergistics2/textures/guis/terminal.png
+- assets/appliedenergistics2/textures/guis/states.png
+- assets/appliedenergistics2/textures/guis/cpu_selector.png
+- assets/appliedenergistics2/textures/guis/searchField.png
+
+Direct source extraction and adaptations in this pack:
+- settings/cpu_selector.png is emitted from the decoded upstream
+  assets/appliedenergistics2/textures/guis/cpu_selector.png pixels, with its
+  256x256 semantic atlas and transparency retained.
+- widgets/text_field.png uses the decoded Modernity searchField frame pixels
+  for both 128x12 local states. The 76x12 source frame is tiled across the
+  local 128-pixel interior while preserving the local atlas geometry. The
+  focused [0,24,128,12] bevel uses muted cyan #90B6D6 so it is visibly distinct
+  from the normal search frame. Other atlas files use exact-color palette
+  remapping of authored pixels, with alpha and atlas coordinates retained.
+
+The adapted terminal artwork is based on Applied Energistics 2 GUI textures.
+Copyright (c) 2020 Ridanisaurus Rid and (c) 2013–2020 AlgorithmX2 et al.
+License: Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+Source:
+https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures
+
+This pack does not include the CreativeCore/Modernity fluid slider textures.
+Those remain supplied by the default pack because no matching dark replacement
+was present in the supplied source tree.

@@ -5,6 +5,7 @@ using CUCoreLib.Data;
 using CUCoreLib.Registries;
 using UnityEngine;
 using System;
+using System.Collections.Generic;
 
 namespace UnknownInventoryTerminal
 {
@@ -12,6 +13,7 @@ namespace UnknownInventoryTerminal
     {
         internal const string ConfigSection = "UnknownInventoryTerminal";
         internal const string LanguageSetting = "Language";
+        internal const string TexturePackSetting = "TexturePack";
         internal const string KeepDraggingAfterUseSetting = "KeepDraggingAfterUse";
         // Keep general terminal options in the stock Game tab. Keybinds use the stock
         // Controls/Input tab so all actions can be rebound in one place.
@@ -20,11 +22,23 @@ namespace UnknownInventoryTerminal
 
         internal static ConfigEntry<KeyCode> ToggleKey { get; private set; } = null!;
         private static ConfigEntry<string> _language = null!;
+        private static ConfigEntry<string> _texturePack = null!;
+        private static IReadOnlyList<TerminalTexturePack> _texturePacks = Array.Empty<TerminalTexturePack>();
         internal static event Action? LanguageChanged;
 
+        internal static IReadOnlyList<TerminalTexturePack> TexturePacks => _texturePacks;
+        internal static TerminalTexturePack SelectedTexturePack => TerminalTexturePacks.Find(_texturePacks, _texturePack.Value);
+        internal static string TexturePackId => SelectedTexturePack.Id;
         internal static string Language => TerminalText.Language;
         internal static string LanguageLabel() => TerminalText.LanguageName(Language);
         internal static void SetLanguage(string language) => _language.Value = TerminalText.ResolveLanguage(language);
+        internal static void SetTexturePack(string id) => _texturePack.Value = TerminalTexturePacks.Find(_texturePacks, id).Id;
+        internal static string TexturePackLabel(TerminalTexturePack pack) => pack.Id switch
+        {
+            TerminalTexturePacks.DefaultId => Label("TexturePack.default"),
+            TerminalTexturePacks.DarkId => Label("TexturePack.dark"),
+            _ => pack.DisplayName ?? pack.Id
+        };
 
         // Changed by the terminal-style toolbar button, like AE2's client-side TERMINAL_STYLE setting.
         private static ConfigEntry<TerminalHeight>? _terminalHeight;
@@ -45,8 +59,13 @@ namespace UnknownInventoryTerminal
         internal static string Description(string name) => Label(name + ".description");
         internal static string ChoiceLabel(string name, string key) => Label(name + "." + key);
 
-        internal static void Initialize(ConfigFile config)
+        internal static void Initialize(ConfigFile config, IReadOnlyList<TerminalTexturePack> texturePacks)
         {
+            if (config == null) throw new ArgumentNullException(nameof(config));
+            if (texturePacks == null) throw new ArgumentNullException(nameof(texturePacks));
+            if (texturePacks.Count == 0) throw new ArgumentException("At least the default terminal texture pack is required.", nameof(texturePacks));
+            _texturePacks = texturePacks;
+
             _language = config.Bind(ConfigSection, LanguageSetting, TerminalText.English,
                 "Display language for the inventory terminal (en_us or zh_cn).");
             TerminalText.Select(_language.Value);
@@ -55,6 +74,9 @@ namespace UnknownInventoryTerminal
                 TerminalText.Select(_language.Value);
                 LanguageChanged?.Invoke();
             };
+
+            _texturePack = config.Bind(ConfigSection, TexturePackSetting, TerminalTexturePacks.DefaultId,
+                "Terminal material pack identifier.");
 
             ToggleKey = config.Bind(ConfigSection, "ToggleKey", KeyCode.F7,
                 "Key used to open or close the inventory terminal.");

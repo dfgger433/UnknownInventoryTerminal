@@ -9,7 +9,8 @@
 - 查询过滤先于分组；null/空白查询、大小写不敏感、多词 AND，以及外部 matcher 对各词的扩展匹配。
 - 外部 matcher 注册、释放、异常隔离及失败后禁用。
 - 必需构造参数、投影输入、搜索条目及 matcher 的 null 参数验证。
-- [终端屏幕描述](../assets/unknowninventoryterminal/screens/terminals/terminal.json)的命名区域、PNG 裁切边界，以及无效 JSON、路径和九宫格边宽的处理。
+- [终端屏幕描述](../resourcepacks/default/assets/unknowninventoryterminal/screens/terminals/terminal.json)的命名区域、PNG 裁切边界，以及无效 JSON、路径和九宫格边宽的处理。
+- 材质包索引、内置暗色裁切、缺图和无效裁切时的默认包回退。
 
 在项目根目录运行：
 
@@ -17,4 +18,4 @@
 dotnet test .\tests\UnknownInventoryTerminal.Tests\UnknownInventoryTerminal.Tests.csproj
 ```
 
-当前在 .NET SDK 10 上的结果：281 项测试全部通过（覆盖核心库存投影、搜索匹配、AE2 屏幕样式与 JSON 边界、拖拽手势、工具提示排版、设置面板布局及按键控制等），0 失败，0 跳过。测试会校验 PNG 的尺寸和裁切边界，不替代 Unity 实机渲染验收。Core 目标仍为 `netstandard2.1`。
+测试会校验 PNG 的尺寸、裁切边界和暗色底板几何，不替代 Unity 实机渲染验收。Core 目标仍为 `netstandard2.1`。

@@ -33,7 +33,7 @@
 
 ## 发布前置检查（重要）
 
-1. **贴图授权未清前不要上传完整包。** [许可审计](../LICENSE-AUDIT.md#发布前检查)与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt#L74-L79)记录：Modernity / CreativeCore 流体滑轨与滑块的底图再分发权利尚未确认，免费公开发布同样受限。请先取得覆盖再分发的授权或替换为原创素材。正在适配的暗色素材也尚未完成公开分发权利核查，见[暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
+1. **贴图授权未清前不要上传完整包。** [许可审计](../LICENSE-AUDIT.md#发布前检查)与[默认包素材声明](../../resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt#L74-L79)记录：Modernity / CreativeCore 流体滑轨与滑块的底图再分发权利尚未确认，免费公开发布同样受限。请先取得覆盖再分发的授权或替换为原创素材。暗色适配素材也尚未完成公开分发权利核查，见[暗色包素材声明](../../resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
 2. **代码与贴图许可分离。** 自有代码为 `GPL-3.0-only`；AE2 贴图按 CC BY-NC-SA 3.0、默认包的 Modernity-GTNH-UI 流体贴图按 CC BY-NC-SA 4.0 记录；不用主许可证覆盖贴图许可，商用须另获许可。上传时随包保留 `LICENSE`、各随包材质包的 `NOTICE.txt` 及其中的署名与许可链接。
 3. **版本号一致。** 上传文件名、页面版本号、`src/Directory.Build.props` 的 `<Version>` 三处必须同为 `0.5.0`；本文件夹内的描述不写死版本号之外的未来功能。
 4. **语言选项。** 本模组界面内置 English / 简体中文；Nexus 页面语言建议选 English，并在描述里保留简体中文段落，方便中文玩家阅读。

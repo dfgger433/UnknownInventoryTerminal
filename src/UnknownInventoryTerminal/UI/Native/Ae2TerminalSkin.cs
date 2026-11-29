@@ -18,93 +18,141 @@ namespace UnknownInventoryTerminal
         internal static readonly Color Focus = new Color32(170, 216, 255, 255);
         private static readonly Color SlotHoverFill = Argb(Ae2SlotAppearance.HoverFill);
         private static readonly Color SlotHoverBorder = Argb(Ae2SlotAppearance.HoverBorder);
-        private static readonly string Root = TerminalAssets.RootUnder(
-            Path.GetDirectoryName(typeof(Ae2TerminalSkin).Assembly.Location)!);
+        private const uint DarkInk = 0xFFE7E7EB, DarkMutedInk = 0xFFB6B6C2;
+        private static readonly byte[] PngSignature = { 137, 80, 78, 71, 13, 10, 26, 10 };
+        private readonly TerminalTexturePack _defaults;
+        private TerminalTexturePack _active;
         private readonly ManualLogSource _log;
-        private readonly Dictionary<string, Texture2D?> _textures = new Dictionary<string, Texture2D?>();
-        private readonly Dictionary<Ae2Image, Ae2ImageRegion?> _regions = new Dictionary<Ae2Image, Ae2ImageRegion?>();
+        private readonly Dictionary<string, Texture2D?> _textures = new();
+        private readonly Dictionary<Ae2Image, (Ae2ImageRegion Region, Texture2D Texture, bool LightInk)?> _regions = new();
         private readonly Dictionary<Ae2Image, (int X, int Y, int Width, int Height)?> _visibleBounds = new();
         private readonly Dictionary<(Ae2Image Face, bool Open, uint Ink), Texture2D?> _dropdownFrames = new();
         private readonly Dictionary<Ae2Image, Sprite> _sprites = new Dictionary<Ae2Image, Sprite>();
         private readonly Dictionary<Ae2Image, Sprite?> _visibleSprites = new();
         private readonly Dictionary<(Ae2Image, int, int, int), Sprite> _slices = new();
-        private Ae2ScreenStyle? _style;
-        private bool _loadedStyle;
+        private Ae2ScreenStyle? _defaultStyle, _overlayStyle;
+        private bool _loadedDefaultStyle, _loadedOverlayStyle;
 
-        internal Ae2TerminalSkin(ManualLogSource log) { _log = log; }
-
-        private void LoadStyle()
+        internal Ae2TerminalSkin(ManualLogSource log, TerminalTexturePack defaults, TerminalTexturePack active)
         {
-            if (_loadedStyle) return;
-            _loadedStyle = true;
-            var path = TerminalAssets.ScreenPath(Root);
+            _log = log;
+            _defaults = defaults;
+            _active = active;
+        }
+
+        internal bool SelectPack(TerminalTexturePack pack)
+        {
+            if (pack.Id == _active.Id) return false;
+            // Called from Update, not an IMGUI event. Destroy is deferred until Unity
+            // finishes the update loop; native images rebind to the new sprites this frame.
+            ReleaseArtwork();
+            _active = pack;
+            _overlayStyle = null;
+            _loadedOverlayStyle = false;
+            return true;
+        }
+
+        internal Color SettingsInk => ContrastInk(Ae2Image.SettingsBackground, Ink);
+        internal Color SettingsCaptionInk => ContrastInk(Ae2Image.SettingsBackground, Argb(0xFF171920));
+        internal Color ContrastInk(Ae2Image surface, Color normal, bool muted = false) =>
+            Resolve(surface) is { LightInk: true } ? Argb(muted ? DarkMutedInk : DarkInk) : normal;
+        internal uint ContrastInk(Ae2Image surface, uint normal, bool muted = false) =>
+            Resolve(surface) is { LightInk: true } ? (muted ? DarkMutedInk : DarkInk) : normal;
+
+        private Ae2ScreenStyle? LoadStyle(TerminalTexturePack pack)
+        {
+            var path = TerminalAssets.ScreenPath(pack.Root);
+            var optional = pack.Id != TerminalTexturePacks.DefaultId;
             try
             {
-                _style = Ae2ScreenStyle.Parse(File.ReadAllText(path));
-                foreach (var warning in _style.Warnings) _log.LogWarning("AE2 terminal screen: " + warning);
+                var style = Ae2ScreenStyle.Parse(File.ReadAllText(path), optional);
+                foreach (var warning in style.Warnings) _log.LogWarning("Terminal screen (" + pack.Id + "): " + warning);
+                return style;
+            }
+            catch (IOException ex) when (optional && ex is (FileNotFoundException or DirectoryNotFoundException))
+            {
+                // A PNG-only overlay inherits the default screen declarations.
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                _log.LogWarning("AE2 terminal screen unavailable (" + path + "): " + ex.Message);
+                _log.LogWarning("Terminal screen unavailable (" + path + "): " + ex.Message);
+                return optional ? Ae2ScreenStyle.InvalidOverlay() : null;
             }
+            return null;
         }
 
-        private Texture2D? LoadTexture(string name)
+        private Texture2D? LoadTexture(TerminalTexturePack pack, string name)
         {
-            if (_textures.TryGetValue(name, out var cached)) return cached;
+            var path = TerminalAssets.TexturePath(pack.Root, name);
+            if (_textures.TryGetValue(path, out var cached)) return cached;
             Texture2D? texture = null;
             try
             {
-                var bytes = File.ReadAllBytes(TerminalAssets.TexturePath(Root, name));
-                texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "UIT.AE2." + name };
+                var bytes = File.ReadAllBytes(path);
+                if (!bytes.AsSpan().StartsWith(PngSignature)) throw new InvalidDataException("Not a PNG image.");
+                texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "UIT.AE2." + pack.Id + "." + name };
                 // LoadImage can reset texture settings during decoding.
                 // Keep the PNG readable so toolbar icons can be aligned to their actual alpha bounds.
                 if (!ImageConversion.LoadImage(texture, bytes, false)) throw new InvalidDataException("Invalid image");
                 texture.filterMode = FilterMode.Point;
                 texture.wrapMode = TextureWrapMode.Clamp;
-                _textures.Add(name, texture);
+                _textures.Add(path, texture);
                 return texture;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or UnityException)
             {
                 if (texture) UnityEngine.Object.Destroy(texture);
-                _textures.Add(name, null);
-                _log.LogWarning("AE2 terminal texture unavailable (" + name + "): " + ex.Message);
+                _textures.Add(path, null);
+                if (pack.Id == TerminalTexturePacks.DefaultId || ex is not (FileNotFoundException or DirectoryNotFoundException))
+                    _log.LogWarning("Terminal texture unavailable (" + pack.Id + ": " + name + "): " + ex.Message);
                 return null;
             }
         }
 
-        private Ae2ImageRegion? Resolve(Ae2Image id)
+        private (Ae2ImageRegion Region, Texture2D Texture, bool LightInk)? Resolve(Ae2Image id)
         {
             if (_regions.TryGetValue(id, out var cached)) return cached;
-            LoadStyle();
-            Ae2ImageRegion? resolved = null;
-            if (_style != null && _style.TryGet(id, out var region) && LoadTexture(region.Texture) is { } texture)
+            if (!_loadedDefaultStyle)
             {
-                if (!region.Fits(texture.width, texture.height))
-                    _log.LogWarning("AE2 terminal region outside its texture (" + id + "): " + region.Texture);
-                else if (Ae2ScreenStyle.IsBoardPart(id) && (region.Width != Ae2TerminalLayout.BoardWidth ||
-                    region.Height != Ae2ScreenStyle.BoardPartHeight(id) || region.Border != 0))
-                    _log.LogWarning("AE2 terminal " + id + " must be " + Ae2TerminalLayout.BoardWidth + "x" +
-                        Ae2ScreenStyle.BoardPartHeight(id) + " without a slice border; it is drawn as-is.");
-                else if (Ae2ButtonBarAppearance.IsBackground(id) && (region.Width != Ae2TerminalLayout.ButtonBarWidth ||
-                    region.Height <= Ae2TerminalLayout.ButtonBarTopBorder + Ae2TerminalLayout.ButtonBarBottomBorder))
-                    _log.LogWarning("AE2 vertical button background must be " + Ae2TerminalLayout.ButtonBarWidth +
-                        " px wide and taller than its borders.");
-                else resolved = region;
+                _defaultStyle = LoadStyle(_defaults);
+                _loadedDefaultStyle = true;
             }
-            _regions.Add(id, resolved);
-            return resolved;
+            if (!_loadedOverlayStyle && _active.Id != TerminalTexturePacks.DefaultId)
+            {
+                _overlayStyle = LoadStyle(_active);
+                _loadedOverlayStyle = true;
+            }
+            foreach (var (pack, region) in TerminalTexturePacks.Candidates(id, _active, _defaults, _overlayStyle, _defaultStyle))
+            {
+                if (LoadTexture(pack, region.Texture) is not { } texture) continue;
+                if (!TerminalTexturePacks.IsUsableRegion(id, region, texture.width, texture.height))
+                {
+                    _log.LogWarning("Terminal region has invalid bounds or dimensions (" + pack.Id + ": " + id + "): " + region.Texture);
+                    continue;
+                }
+                return _regions[id] = (region, texture, pack.Dark && !HasBrightButtonCenter(id, region, texture));
+            }
+            return _regions[id] = null;
+        }
+
+        // Some dark packs keep AE2's pale blue pressed/focused button. Its caption must
+        // keep the dark ink even while the surrounding panel and other states use light ink.
+        private static bool HasBrightButtonCenter(Ae2Image id, Ae2ImageRegion region, Texture2D texture)
+        {
+            if (id is not (Ae2Image.ButtonFocus or Ae2Image.ButtonHover or Ae2Image.ButtonPressed or Ae2Image.SettingsOptionPressed))
+                return false;
+            Color32 center = texture.GetPixel(region.X + region.Width / 2, texture.height - 1 - region.Y - region.Height / 2);
+            return center.a == 255 && 2126 * center.r + 7152 * center.g + 722 * center.b >= 1_500_000;
         }
 
         // Source pixel size, so callers can draw an image at its own size instead of stretching it.
-        internal Vector2Int? SourceSize(Ae2Image id) => Resolve(id) is { } region ? new Vector2Int(region.Width, region.Height) : null;
+        internal Vector2Int? SourceSize(Ae2Image id) => Resolve(id) is { Region: var region } ? new Vector2Int(region.Width, region.Height) : null;
 
         internal (int X, int Y, int Width, int Height)? VisibleBounds(Ae2Image id)
         {
             if (_visibleBounds.TryGetValue(id, out var cached)) return cached;
-            if (Resolve(id) is not { } region) return null;
-            var texture = _textures[region.Texture]!;
+            if (Resolve(id) is not { } asset) return null;
+            var (region, texture, _) = asset;
             // Unity's pixel origin is bottom-left; regions and the shared alpha scan are top-left.
             var top = texture.height - 1 - region.Y;
             var bounds = Ae2ToolbarAppearance.VisibleBounds(region.Width, region.Height,
@@ -129,12 +177,12 @@ namespace UnknownInventoryTerminal
             var color = Argb(ink);
             Color[] pixels;
             int width, height;
-            if (Resolve(id) is { } region)
+            if (Resolve(id) is { } asset)
             {
+                var (region, atlas, _) = asset;
                 width = region.Width;
                 height = region.Height;
                 // Unity returns rows bottom-up; the shared atlas rules use a top-left origin.
-                var atlas = _textures[region.Texture]!;
                 pixels = atlas.GetPixels(region.X, atlas.height - region.Y - height, width, height);
                 if (!Ae2DropdownAppearance.TryPaintChevron(width, height, open,
                     (x, y) => PackArgb(pixels[Index(x, y)]), (x, y) => pixels[Index(x, y)] = color)) return null;
@@ -167,9 +215,9 @@ namespace UnknownInventoryTerminal
         internal bool Draw(Rect bounds, Ae2Image id, Color fallback)
         {
             if (Event.current.type != EventType.Repaint) return true;
-            if (Resolve(id) is { } region)
+            if (Resolve(id) is { } asset)
             {
-                var texture = _textures[region.Texture]!;
+                var (region, texture, _) = asset;
                 GUI.DrawTextureWithTexCoords(bounds, texture,
                     new Rect((float)region.X / texture.width, (float)(texture.height - region.Y - region.Height) / texture.height,
                         (float)region.Width / texture.width, (float)region.Height / texture.height));
@@ -188,12 +236,11 @@ namespace UnknownInventoryTerminal
         internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback)
         {
             if (Event.current.type != EventType.Repaint) return;
-            if (Resolve(id) is not { Border: > 0 } region)
+            if (Resolve(id) is not { Region: { Border: > 0 } region, Texture: var texture })
             {
                 Draw(bounds, id, fallback);
                 return;
             }
-            var texture = _textures[region.Texture]!;
             var border = Math.Min(region.Border, (int)Math.Min(bounds.width, bounds.height) / (2 * scale));
             for (var row = 0; row < 3; row++)
             for (var column = 0; column < 3; column++)
@@ -212,8 +259,8 @@ namespace UnknownInventoryTerminal
         internal Sprite? GetSprite(Ae2Image id)
         {
             if (_sprites.TryGetValue(id, out var sprite)) return sprite;
-            if (Resolve(id) is not { } region) return null;
-            var texture = _textures[region.Texture]!;
+            if (Resolve(id) is not { } asset) return null;
+            var (region, texture, _) = asset;
             sprite = Sprite.Create(texture, new Rect(region.X, texture.height - region.Y - region.Height, region.Width, region.Height),
                 new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect, Vector4.one * region.Border, false);
             _sprites.Add(id, sprite);
@@ -223,11 +270,10 @@ namespace UnknownInventoryTerminal
         // A left-aligned crop inside the sprite, for button-bar borders and the stretchable middle.
         internal Sprite? GetRows(Ae2Image id, int top, int width, int height)
         {
-            if (Resolve(id) is not { } region || top < 0 || width <= 0 || width > region.Width ||
+            if (Resolve(id) is not { Region: var region, Texture: var texture } || top < 0 || width <= 0 || width > region.Width ||
                 height <= 0 || top + height > region.Height) return null;
             var key = (id, top, width, height);
             if (_slices.TryGetValue(key, out var sprite)) return sprite;
-            var texture = _textures[region.Texture]!;
             sprite = Sprite.Create(texture, new Rect(region.X, texture.height - region.Y - top - height, width, height),
                 new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
             _slices.Add(key, sprite);
@@ -239,12 +285,11 @@ namespace UnknownInventoryTerminal
         internal Sprite? GetVisibleSprite(Ae2Image id)
         {
             if (_visibleSprites.TryGetValue(id, out var cached)) return cached;
-            if (Resolve(id) is not { } region || VisibleBounds(id) is not { } visible)
+            if (Resolve(id) is not { Region: var region, Texture: var texture } || VisibleBounds(id) is not { } visible)
             {
                 _visibleSprites[id] = null;
                 return null;
             }
-            var texture = _textures[region.Texture]!;
             var top = texture.height - region.Y - visible.Y - visible.Height;
             var sprite = Sprite.Create(texture, new Rect(region.X + visible.X, top, visible.Width, visible.Height),
                 new Vector2(0.5f, 0.5f), 100, 0, SpriteMeshType.FullRect);
@@ -344,7 +389,10 @@ namespace UnknownInventoryTerminal
             if (!image.sprite) image.canvasRenderer.SetAlpha(0);
         }
 
-        public void Dispose()
+        /// <summary>Releases cached Unity sprites and textures.</summary>
+        public void Dispose() => ReleaseArtwork();
+
+        private void ReleaseArtwork()
         {
             foreach (var sprite in _sprites.Values) if (sprite) UnityEngine.Object.Destroy(sprite);
             foreach (var sprite in _visibleSprites.Values) if (sprite) UnityEngine.Object.Destroy(sprite);

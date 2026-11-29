@@ -80,6 +80,7 @@ namespace UnknownInventoryTerminal
         internal (Rect Bounds, Ae2Image Face, bool Open, uint Ink, uint Fill)? LastFrame { get; set; }
         internal (Rect Bounds, Ae2Image Face, int Scale, Color Fallback)? LastPanel { get; set; }
 
+        internal uint ContrastInk(Ae2Image _, uint normal, bool muted = false) => normal;
         internal Vector2Int? SourceSize(Ae2Image _) => null; // Exercise the bundled size fallback without loading assets.
         internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, uint ink, uint fallbackFill) =>
             LastFrame = (bounds, id, open, ink, fallbackFill);

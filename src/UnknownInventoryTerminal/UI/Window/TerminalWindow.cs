@@ -30,7 +30,7 @@ namespace UnknownInventoryTerminal
         private int _settingsClosedFrame = -1;
         internal bool SettingsOpen => _buttons.SettingsOpen;
         internal bool BlocksInventoryInput => SettingsOpen || _settingsClosedFrame == Time.frameCount;
-        private enum SettingsDropdown { None, Language, Placement }
+        private enum SettingsDropdown { None, Language, Placement, TexturePack }
         private SettingsDropdown _expanded;
         private int _optionScroll;
         private readonly Ae2SettingsControls _settingsControls;
@@ -202,7 +202,8 @@ namespace UnknownInventoryTerminal
                 var scale = _layout.Scale;
                 var width = Ae2SettingsLayout.PanelWidth * scale;
                 var height = Ae2SettingsLayout.PageHeight(VisibleOptionRows) * scale;
-                var maxRows = Math.Min(OptionCapacity, Math.Max(TerminalText.Languages.Count, PlacementOptions.Length));
+                var maxRows = Math.Min(OptionCapacity, Math.Max(TerminalText.Languages.Count,
+                    Math.Max(PlacementOptions.Length, SettingsBridge.TexturePacks.Count)));
                 var maxHeight = Ae2SettingsLayout.PageHeight(maxRows) * scale;
                 var y = Math.Max(0, Math.Min((Screen.height - Ae2SettingsLayout.PanelHeight * scale) / 2, Screen.height - maxHeight));
                 return new Rect((Screen.width - width) / 2, y, width, height);
@@ -216,6 +217,7 @@ namespace UnknownInventoryTerminal
         {
             SettingsDropdown.Language => Math.Min(OptionCapacity, TerminalText.Languages.Count),
             SettingsDropdown.Placement => Math.Min(OptionCapacity, PlacementOptions.Length),
+            SettingsDropdown.TexturePack => Math.Min(OptionCapacity, SettingsBridge.TexturePacks.Count),
             _ => 0
         };
 
@@ -247,11 +249,17 @@ namespace UnknownInventoryTerminal
 
                 Field(SettingsDropdown.Language, Ae2SettingsLayout.LanguageY,
                     SettingsBridge.Label(SettingsBridge.LanguageSetting), SettingsBridge.LanguageLabel(), TerminalText.Languages.Count);
-                var placementY = Ae2SettingsLayout.FieldY(placement: true, expanded == SettingsDropdown.Language ? rows : 0);
+                var languageRows = expanded == SettingsDropdown.Language ? rows : 0;
+                var placementY = Ae2SettingsLayout.PlacementFieldY(languageRows);
                 Field(SettingsDropdown.Placement, placementY, SettingsBridge.Label("ContainerPlacement"),
                     ContainerPlacement.Label(), PlacementOptions.Length);
+                var placementRows = expanded == SettingsDropdown.Placement ? rows : 0;
+                var texturePackY = Ae2SettingsLayout.TexturePackFieldY(languageRows, placementRows);
+                Field(SettingsDropdown.TexturePack, texturePackY, SettingsBridge.Label(SettingsBridge.TexturePackSetting),
+                    SettingsBridge.TexturePackLabel(SettingsBridge.SelectedTexturePack), SettingsBridge.TexturePacks.Count);
+                var texturePackRows = expanded == SettingsDropdown.TexturePack ? rows : 0;
                 var keepDragging = SettingsBridge.KeepDraggingAfterUse;
-                var toggle = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.KeepDraggingY(rows),
+                var toggle = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.KeepDraggingY(languageRows, placementRows, texturePackRows),
                     Ae2SettingsLayout.FieldWidth, Ae2SettingsLayout.KeepDraggingHeight);
                 var next = _settingsControls.Toggle(toggle, scale, keepDragging,
                     SettingsBridge.Label(SettingsBridge.KeepDraggingAfterUseSetting), _settingsStyle!);
@@ -259,13 +267,22 @@ namespace UnknownInventoryTerminal
 
                 if (rows > 0 && _expanded == expanded)
                 {
-                    var list = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.ListY(expanded == SettingsDropdown.Placement),
+                    var fieldY = expanded switch
+                    {
+                        SettingsDropdown.Language => Ae2SettingsLayout.LanguageY,
+                        SettingsDropdown.Placement => placementY,
+                        _ => texturePackY
+                    };
+                    var list = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.OptionListY(fieldY),
                         Ae2SettingsLayout.FieldWidth, rows * Ae2SettingsLayout.OptionHeight);
                     if (expanded == SettingsDropdown.Language)
                         DrawOptions(list, rows, TerminalText.Languages, SettingsBridge.Language, TerminalText.LanguageName, SettingsBridge.SetLanguage);
-                    else
+                    else if (expanded == SettingsDropdown.Placement)
                         DrawOptions(list, rows, PlacementOptions, ContainerPlacement.Mode,
                             mode => SettingsBridge.ChoiceLabel("ContainerPlacement", mode.ToString()), mode => ContainerPlacement.Mode = mode);
+                    else
+                        DrawOptions(list, rows, SettingsBridge.TexturePacks, SettingsBridge.SelectedTexturePack,
+                            SettingsBridge.TexturePackLabel, pack => SettingsBridge.SetTexturePack(pack.Id));
                 }
                 else _settingsControls.CancelOptionPress();
             }
@@ -332,20 +349,27 @@ namespace UnknownInventoryTerminal
                 var (dx, dy) = Ae2ToolbarAppearance.CenterIcon(visible, faceSize.x, faceSize.y, scale);
                 _skin.Draw(new Rect(faceRect.x + dx, faceRect.y + dy, size.x * scale, size.y * scale), icon, Color.clear);
             }
-            else GUI.Label(faceRect, fallback, _iconStyle);
+            else
+            {
+                _iconStyle!.normal.textColor = _skin.ContrastInk(face, Ae2TerminalSkin.Ink);
+                GUI.Label(faceRect, fallback, _iconStyle);
+            }
         }
 
         private void EnsureStyles()
         {
-            if (_styleScale == _layout.Scale) return;
-            _styleScale = _layout.Scale;
-            _titleStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft,
-                fontSize = 8 * _styleScale, padding = new RectOffset() };
-            _titleStyle.normal.textColor = Ae2TerminalSkin.Ink;
-            _iconStyle = new GUIStyle(_titleStyle) { alignment = TextAnchor.MiddleCenter };
-            _settingsStyle = new GUIStyle(_titleStyle) { fontStyle = FontStyle.Normal,
-                fontSize = 8 * _styleScale, wordWrap = false, clipping = TextClipping.Clip, richText = false };
-            _settingsStyle.normal.textColor = new Color32(23, 25, 32, 255);
+            if (_styleScale != _layout.Scale)
+            {
+                _styleScale = _layout.Scale;
+                _titleStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft,
+                    fontSize = 8 * _styleScale, padding = new RectOffset() };
+                _iconStyle = new GUIStyle(_titleStyle) { alignment = TextAnchor.MiddleCenter };
+                _settingsStyle = new GUIStyle(_titleStyle) { fontStyle = FontStyle.Normal,
+                    fontSize = 8 * _styleScale, wordWrap = false, clipping = TextClipping.Clip, richText = false };
+            }
+
+            _titleStyle!.normal.textColor = _skin.SettingsInk;
+            _settingsStyle!.normal.textColor = _skin.SettingsCaptionInk;
         }
     }
 }

@@ -33,13 +33,19 @@ namespace UnknownInventoryTerminal
 
     internal static class Ae2SettingsLayout
     {
-        internal const int PanelWidth = 124, PanelHeight = 102;
+        internal const int PanelWidth = 124, PanelHeight = 133;
         internal const int FieldX = 6, FieldWidth = 112, FieldHeight = 20;
-        internal const int LanguageY = 27, PlacementY = 58, LabelHeight = 11, OptionHeight = 19, MaxVisibleOptions = 4;
+        internal const int LanguageY = 27, PlacementY = 58, TexturePackBaseY = 89, LabelHeight = 11, OptionHeight = 19, MaxVisibleOptions = 4;
         internal const int KeepDraggingHeight = 14;
         internal const int ToggleWidth = 22, ToggleHeight = 12;
 
+        internal static int PlacementFieldY(int languageRows) => PlacementY + languageRows * OptionHeight;
+        internal static int TexturePackFieldY(int languageRows, int placementRows) =>
+            TexturePackBaseY + (languageRows + placementRows) * OptionHeight;
         internal static int KeepDraggingY(int visibleOptions) => PlacementY + FieldHeight + 5 + visibleOptions * OptionHeight;
+        internal static int KeepDraggingY(int languageRows, int placementRows, int texturePackRows) =>
+            TexturePackBaseY + FieldHeight + 5 + (languageRows + placementRows + texturePackRows) * OptionHeight;
+        internal static int OptionListY(int fieldY) => fieldY + FieldHeight;
 
         internal static (int X, int Y, int Width, int Height) ToggleControlBounds(int height, int spriteWidth, int spriteHeight, int scale) =>
             (2 * scale, (height - spriteHeight) * scale / 2, spriteWidth * scale, spriteHeight * scale);
@@ -47,10 +53,6 @@ namespace UnknownInventoryTerminal
         internal static (int X, int Y, int Width, int Height) ToggleCaptionBounds(int width, int height, int spriteWidth, int scale) =>
             ((spriteWidth + 6) * scale, 0, (width - spriteWidth - 10) * scale, height * scale);
 
-        internal static int FieldY(bool placement, int languageRows) =>
-            placement ? PlacementY + languageRows * OptionHeight : LanguageY;
-
-        internal static int ListY(bool placement) => FieldY(placement, 0) + FieldHeight;
         internal static int PageHeight(int rows) => PanelHeight + rows * OptionHeight;
 
         // Leave the bevel/shadow and (on the field) the arrow column outside the caption.
@@ -225,7 +227,10 @@ namespace UnknownInventoryTerminal
         private const string Namespace = "unknowninventoryterminal";
         private const string TexturePrefix = Namespace + ":textures/";
 
-        internal static string RootUnder(string directory) => Path.Combine(directory, "assets", Namespace);
+        internal const string DefaultPackId = "default";
+        internal static string PacksUnder(string directory) => Path.Combine(directory, "resourcepacks");
+        internal static string PackAssets(string packsDirectory, string id) => Path.Combine(packsDirectory, id, "assets", Namespace);
+        internal static string RootUnder(string directory) => PackAssets(PacksUnder(directory), DefaultPackId);
         internal static string ScreenPath(string root) => Path.Combine(root, "screens", "terminals", "terminal.json");
         internal static string TexturePath(string root, string relative) =>
             Path.Combine(root, "textures", relative.Replace('/', Path.DirectorySeparatorChar));
@@ -283,10 +288,14 @@ namespace UnknownInventoryTerminal
     {
         private readonly Dictionary<Ae2Image, Ae2ImageRegion> _regions = new Dictionary<Ae2Image, Ae2ImageRegion>();
         private readonly List<string> _warnings = new List<string>();
+        private readonly HashSet<Ae2Image> _invalidDeclarations = new();
         internal IReadOnlyList<string> Warnings => _warnings;
         internal bool TryGet(Ae2Image image, out Ae2ImageRegion region) => _regions.TryGetValue(image, out region);
+        private bool _invalidScreen;
+        internal static Ae2ScreenStyle InvalidOverlay() => new Ae2ScreenStyle { _invalidScreen = true };
+        internal bool HasInvalidDeclaration(Ae2Image image) => _invalidScreen || _invalidDeclarations.Contains(image);
 
-        internal static Ae2ScreenStyle Parse(string json)
+        internal static Ae2ScreenStyle Parse(string json, bool allowMissing = false)
         {
             var root = JObject.Parse(json, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
             var style = new Ae2ScreenStyle();
@@ -295,9 +304,15 @@ namespace UnknownInventoryTerminal
                 var section = IsBoardPart(image) ? "terminalStyle" : "images";
                 var name = image.ToString();
                 name = char.ToLowerInvariant(name[0]) + name.Substring(1);
-                var entry = (root[section] as JObject)?[name] as JObject;
-                if (entry != null && TryParseRegion(entry, out var region)) style._regions.Add(image, region);
-                else style._warnings.Add(section + "." + name + " is missing or invalid");
+                var group = root[section];
+                var entry = (group as JObject)?[name];
+                if (entry is JObject declaration && TryParseRegion(declaration, out var region)) style._regions.Add(image, region);
+                else if (entry != null || (group != null && group is not JObject))
+                {
+                    style._invalidDeclarations.Add(image);
+                    style._warnings.Add(section + "." + name + " is missing or invalid");
+                }
+                else if (!allowMissing) style._warnings.Add(section + "." + name + " is missing or invalid");
             }
             return style;
         }

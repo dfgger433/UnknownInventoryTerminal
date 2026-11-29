@@ -49,6 +49,7 @@ namespace UnknownInventoryTerminal
             NativeFlatInventoryPanel.Position(_frame.rectTransform, new Rect(x, y, width + 2 * padding, height + 2 * padding));
             NativeFlatInventoryPanel.Position(_label.rectTransform, new Rect(padding, padding, width, height));
             _skin.ApplyTooltipFrame(_frame, scale);
+            _label.color = _skin.ContrastInk(Ae2Image.Tooltip, Ae2TerminalSkin.Ink);
             _label.text = hint.Text;
             _frame.gameObject.SetActive(true);
             return true;
