@@ -15,24 +15,9 @@ foreach ($file in $files) {
     if (!(Test-Path -LiteralPath (Join-Path $sourceDir $file) -PathType Leaf)) { throw "Missing build artifact: $file. Run Build.ps1 first." }
 }
 
-# Validate the installed index before writing any plugin files. Preserve its order,
-# custom IDs and other fields, and append only missing bundled IDs.
-$bundledIndex = Get-BundledPackIndex $sourceDir
-$indexPath = Join-Path $destinationDir $resourcePackIndex
-$installedIndex = $null
-$missingIds = @()
-if (Test-Path -LiteralPath $indexPath) {
-    if ((Get-Item -LiteralPath $indexPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-        throw "Refusing to change a linked resource-pack index: $indexPath"
-    }
-    $installedIndex = Read-ResourcePackIndex $indexPath
-    $missingIds = @($bundledIndex.Ids | Where-Object { $_ -cnotin $installedIndex.Ids })
-}
-
-# Leave the legacy layout and any existing PNGs alone, including edits to a
-# bundled pack. Other allowlisted files are refreshed from the build output.
+# Preserve existing PNGs, including edits to bundled packs. Other allowlisted files
+# such as pack.json manifests are refreshed from the build output.
 foreach ($file in $files) {
-    if ($file -ceq $resourcePackIndex) { continue }
     $source = Join-Path $sourceDir $file
     $destination = Join-Path $destinationDir $file
     $isTexture = $file.EndsWith('.png', [StringComparison]::OrdinalIgnoreCase)
@@ -43,17 +28,6 @@ foreach ($file in $files) {
     } else {
         Copy-Item -LiteralPath $source -Destination $destination -Force
     }
-}
-if ($null -eq $installedIndex) {
-    [IO.File]::Copy((Join-Path $sourceDir $resourcePackIndex), $indexPath, $false)
-} elseif ($missingIds.Count) {
-    foreach ($id in $missingIds) {
-        $entry = $installedIndex.Document.CreateElement('item')
-        $entry.SetAttribute('type', 'string')
-        $entry.InnerText = $id
-        $null = $installedIndex.Packs.AppendChild($entry)
-    }
-    Write-ResourcePackIndex $installedIndex.Document $indexPath
 }
 # Install optional language packs from the build output only when the user has not already supplied one.
 $sourceLanguages = Join-Path $sourceDir $langSubdir

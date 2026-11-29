@@ -62,7 +62,6 @@ try {
         Pop-Location
     }
 
-    $null = Get-BundledPackIndex $buildDir
     $pendingZip = Join-Path $stagingDir.FullName $zipName
     $archive = [IO.Compression.ZipFile]::Open($pendingZip, [IO.Compression.ZipArchiveMode]::Create)
     try {

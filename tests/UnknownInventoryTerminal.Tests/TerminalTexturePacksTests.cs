@@ -80,26 +80,34 @@ public sealed class TerminalTexturePacksTests
     }
 
     [TestMethod]
-    public void IndexValidationKeepsDefaultAndIgnoresInvalidOrUnlistedPacks()
+    public void PackJsonDiscoveryIncludesEveryValidDirectoryAndSkipsInvalidPacks()
     {
         var temp = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "uit-packs-" + Guid.NewGuid().ToString("N")));
         try
         {
-            File.WriteAllText(Path.Combine(temp.FullName, "index.json"), """
-                {"packs":["../other","test_pack","test_pack","missing","bad",false]}
-                """);
-            WriteManifest("test_pack", """{"name":" Local pack ","dark":true}""");
-            WriteManifest("unused", """{"name":"Unlisted"}""");
+            File.WriteAllText(Path.Combine(temp.FullName, "index.json"), "not read by pack discovery");
+            WriteManifest("default", """{"name":"Default","dark":true}""");
+            WriteManifest("z_last", """{"name":"Last"}""");
+            WriteManifest("a_first", """{"name":" First pack ","dark":true}""");
             WriteManifest("bad", """{"name":"Bad","dark":"true"}""");
+            WriteManifest("Bad ID", """{"name":"Invalid directory"}""");
+            temp.CreateSubdirectory("missing");
+
             var warnings = new System.Collections.Generic.List<string>();
             var packs = TerminalTexturePacks.Discover(temp.FullName, warnings.Add);
-            packs.Select(p => p.Id).Should().Equal("default", "test_pack");
-            packs[1].DisplayName.Should().Be("Local pack");
-            warnings.Should().HaveCount(4);
+            packs.Select(p => p.Id).Should().Equal("default", "a_first", "z_last");
+            packs[0].DisplayName.Should().Be("Default");
+            packs[0].Dark.Should().BeFalse();
+            packs[1].DisplayName.Should().Be("First pack");
+            packs[1].Dark.Should().BeTrue();
+            warnings.Should().HaveCount(3);
+            warnings.Should().Contain(warning => warning.Contains("bad"));
+            warnings.Should().Contain(warning => warning.Contains("missing"));
+            warnings.Should().Contain(warning => warning.Contains("Bad ID"));
             TerminalTexturePacks.Find(packs, "missing").Should().BeSameAs(packs[0]);
-            TerminalTexturePacks.Find(packs, "test_pack").Should().BeSameAs(packs[1]);
-            File.WriteAllText(Path.Combine(temp.FullName, "index.json"), "invalid");
-            TerminalTexturePacks.Discover(temp.FullName).Should().ContainSingle().Which.Id.Should().Be("default");
+            TerminalTexturePacks.Find(packs, "a_first").Should().BeSameAs(packs[1]);
+            File.Delete(Path.Combine(temp.FullName, "index.json"));
+            TerminalTexturePacks.Discover(temp.FullName).Select(p => p.Id).Should().Equal(packs.Select(p => p.Id));
         }
         finally { temp.Delete(recursive: true); }
 
@@ -108,6 +116,36 @@ public sealed class TerminalTexturePacksTests
             var pack = temp.CreateSubdirectory(id);
             File.WriteAllText(Path.Combine(pack.FullName, "pack.json"), json);
         }
+    }
+
+    [TestMethod]
+    public void MissingPackRootKeepsFallbackAndLogsEnumerationFailure()
+    {
+        var missing = Path.Combine(AppContext.BaseDirectory, "uit-missing-packs-" + Guid.NewGuid().ToString("N"));
+        var warnings = new System.Collections.Generic.List<string>();
+
+        var packs = TerminalTexturePacks.Discover(missing, warnings.Add);
+
+        packs.Should().ContainSingle().Which.Id.Should().Be(TerminalTexturePacks.DefaultId);
+        warnings.Should().ContainSingle().Which.Should().Contain("Cannot enumerate terminal texture pack directories");
+    }
+
+    [TestMethod]
+    public void InvalidDefaultManifestIsLoggedButKeepsFallbackAvailable()
+    {
+        var temp = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "uit-packs-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            var defaultPack = temp.CreateSubdirectory("default");
+            File.WriteAllText(Path.Combine(defaultPack.FullName, "pack.json"), "invalid");
+            var warnings = new System.Collections.Generic.List<string>();
+
+            var packs = TerminalTexturePacks.Discover(temp.FullName, warnings.Add);
+
+            packs.Should().ContainSingle().Which.Id.Should().Be(TerminalTexturePacks.DefaultId);
+            warnings.Should().ContainSingle().Which.Should().Contain("default");
+        }
+        finally { temp.Delete(recursive: true); }
     }
 
     private static bool IsUsablePng(Ae2ImageRegion region, string path, Ae2Image image)

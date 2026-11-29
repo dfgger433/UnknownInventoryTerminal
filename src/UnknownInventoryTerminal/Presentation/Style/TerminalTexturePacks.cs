@@ -23,42 +23,40 @@ namespace UnknownInventoryTerminal
 
         internal static IReadOnlyList<TerminalTexturePack> Discover(string directory, Action<string>? warn = null)
         {
-            // Keep the built-in fallback addressable even when the index or default manifest is missing.
+            // Keep the built-in fallback addressable even when its directory or manifest is missing.
             var packs = new List<TerminalTexturePack> { new(DefaultId, TerminalAssets.PackAssets(directory, DefaultId), null) };
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            try
+            string[] directories;
+            try { directories = Directory.GetDirectories(directory); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
-                var index = ReadObject(Path.Combine(directory, "index.json"));
-                if (index["packs"] is not JArray entries) throw new InvalidDataException("Expected a 'packs' array.");
-                foreach (var entry in entries)
-                {
-                    if (entry is not JValue { Value: string id } || !IsPackId(id))
-                    {
-                        warn?.Invoke("Ignored an invalid ID in the terminal texture pack index.");
-                        continue;
-                    }
-                    if (!seen.Add(id)) continue;
-                    try
-                    {
-                        var manifest = ReadObject(Path.Combine(directory, id, "pack.json"));
-                        if (manifest["name"] is not JValue { Value: string name } || string.IsNullOrWhiteSpace(name) || name.Length > 80 ||
-                            name.Any(c => char.IsControl(c) || c is '<' or '>') ||
-                            (manifest.TryGetValue("dark", out var dark) && dark.Type != JTokenType.Boolean))
-                            throw new InvalidDataException("Expected a plain display name and optional boolean 'dark'.");
-                        var pack = new TerminalTexturePack(id, TerminalAssets.PackAssets(directory, id), name.Trim(),
-                            id != DefaultId && (bool?)manifest["dark"] == true);
-                        if (id == DefaultId) packs[0] = pack;
-                        else packs.Add(pack);
-                    }
-                    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
-                    {
-                        warn?.Invoke("Terminal texture pack unavailable (" + id + "): " + ex.Message);
-                    }
-                }
+                warn?.Invoke("Cannot enumerate terminal texture pack directories: " + ex.Message);
+                return packs.AsReadOnly();
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+
+            foreach (var packDirectory in directories.OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
             {
-                warn?.Invoke("Cannot read terminal texture pack index: " + ex.Message);
+                var id = Path.GetFileName(packDirectory) ?? string.Empty;
+                if (!IsPackId(id))
+                {
+                    warn?.Invoke("Ignored terminal texture pack directory with invalid ID: " + id);
+                    continue;
+                }
+                try
+                {
+                    var manifest = ReadObject(Path.Combine(packDirectory, "pack.json"));
+                    if (manifest["name"] is not JValue { Value: string name } || string.IsNullOrWhiteSpace(name) || name.Length > 80 ||
+                        name.Any(c => char.IsControl(c) || c is '<' or '>') ||
+                        (manifest.TryGetValue("dark", out var dark) && dark.Type != JTokenType.Boolean))
+                        throw new InvalidDataException("Expected a plain display name and optional boolean 'dark'.");
+                    var pack = new TerminalTexturePack(id, TerminalAssets.PackAssets(directory, id), name.Trim(),
+                        id != DefaultId && (bool?)manifest["dark"] == true);
+                    if (id == DefaultId) packs[0] = pack;
+                    else packs.Add(pack);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+                {
+                    warn?.Invoke("Terminal texture pack unavailable (" + id + "): " + ex.Message);
+                }
             }
             return packs.AsReadOnly();
         }

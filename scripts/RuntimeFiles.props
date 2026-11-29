@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <Project>
-  <!-- Shared exact resource-pack allowlist for MSBuild and Install/Package.
+  <!-- Shared exact built-in resource-pack allowlist for MSBuild and Install/Package.
        Paths are relative to the project root and are also runtime paths.
        Keep new entries as literal paths, not globs or MSBuild expressions. -->
   <ItemGroup>
-    <BundledResourceFile Include="resourcepacks/index.json" />
     <BundledResourceFile Include="resourcepacks/default/pack.json" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/licenses/modernity/LICENSE.txt" />

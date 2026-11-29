@@ -393,7 +393,11 @@ public sealed class Ae2ScreenStyleTests
         var installer = File.ReadAllText(Path.Combine(scripts, "Install.ps1"));
         installer.Should().Contain("RuntimeFiles.ps1").And.Contain("Get-RuntimeFiles");
         var runtimeFiles = File.ReadAllText(Path.Combine(scripts, "RuntimeFiles.ps1"));
-        runtimeFiles.Should().Contain("'LICENSE'").And.Contain("RuntimeFiles.props");
+        runtimeFiles.Should().Contain("'LICENSE'").And.Contain("RuntimeFiles.props")
+            .And.NotContain("index.json").And.NotContain("Get-BundledPackIndex");
+        installer.Should().NotContain("resourcePackIndex").And.NotContain("Get-BundledPackIndex");
+        var package = File.ReadAllText(Path.Combine(scripts, "Package.ps1"));
+        package.Should().NotContain("Get-BundledPackIndex");
         var manifest = System.Xml.Linq.XDocument.Load(Path.Combine(scripts, "RuntimeFiles.props"));
         var bundled = manifest.Descendants("BundledResourceFile").Select(file => (string?)file.Attribute("Include"));
         const string root = "resourcepacks/default/assets/unknowninventoryterminal/";

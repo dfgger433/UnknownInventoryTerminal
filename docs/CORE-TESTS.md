@@ -10,7 +10,7 @@
 - 外部 matcher 注册、释放、异常隔离及失败后禁用。
 - 必需构造参数、投影输入、搜索条目及 matcher 的 null 参数验证。
 - [终端屏幕描述](../resourcepacks/default/assets/unknowninventoryterminal/screens/terminals/terminal.json)的命名区域、PNG 裁切边界，以及无效 JSON、路径和九宫格边宽的处理。
-- 材质包索引、内置暗色裁切、缺图和无效裁切时的默认包回退。
+- 基于 `pack.json` 的材质包目录发现、无效包告警与跳过、内置暗色裁切，以及缺图和无效裁切时的默认包回退。
 
 在项目根目录运行：
 

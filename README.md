@@ -59,7 +59,7 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 ## GUI 资源
 
-在终端左侧打开 **设置 → UI 材质**，可在原有默认材质与 Modernity 暗色间切换。选择立即生效并保存；暗色包没提供的贴图按控件回退默认。插件从 DLL 同级的 `resourcepacks/` 读取材质包，原有 PNG 已原样迁入[默认包贴图目录](resourcepacks/default/assets/unknowninventoryterminal/textures/)。升级迁移、自制材质和索引格式见[材质包结构规范](docs/MATERIAL-PACK-STRUCTURE.md)。
+在终端左侧打开 **设置 → UI 材质**，可在原有默认材质与 Modernity 暗色间切换。选择立即生效并保存；暗色包没提供的贴图按控件回退默认。插件从 DLL 同级的 `resourcepacks/` 读取材质包，原有 PNG 已原样迁入[默认包贴图目录](resourcepacks/default/assets/unknowninventoryterminal/textures/)。自制材质包结构与升级迁移见[材质包结构规范](docs/MATERIAL-PACK-STRUCTURE.md)。
 
 包内沿用 NeoForge 的命名空间约定，贴图按 `terminal`、`settings`、`storage`、`fluid`、`widgets` 用途归类，界面在运行时裁切和重组。逐项来源和许可见[默认包素材声明](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)与[暗色包素材声明](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
 
