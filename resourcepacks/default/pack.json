@@ -1,3 +1,6 @@
 {
-  "name": "Default"
+  "name": {
+    "en_us": "Default",
+    "zh_cn": "默认"
+  }
 }

@@ -86,22 +86,29 @@ public sealed class TerminalTexturePacksTests
         try
         {
             File.WriteAllText(Path.Combine(temp.FullName, "index.json"), "not read by pack discovery");
-            WriteManifest("default", """{"name":"Default","dark":true}""");
+            WriteManifest("default", """{"name":{"en_us":"Default","zh_cn":"默认"},"dark":true}""");
             WriteManifest("z_last", """{"name":"Last"}""");
-            WriteManifest("a_first", """{"name":" First pack ","dark":true}""");
+            WriteManifest("a_first", """{"name":{"en_us":" First pack ","zh_cn":"首个包"},"dark":true}""");
             WriteManifest("bad", """{"name":"Bad","dark":"true"}""");
+            WriteManifest("bad_names", """{"name":{"zh-CN":"重复","zh_cn":"重复"}}""");
+            WriteManifest("id_fallback", """{"name":{"zh_cn":"只有中文"}}""");
             WriteManifest("Bad ID", """{"name":"Invalid directory"}""");
             temp.CreateSubdirectory("missing");
 
             var warnings = new System.Collections.Generic.List<string>();
             var packs = TerminalTexturePacks.Discover(temp.FullName, warnings.Add);
-            packs.Select(p => p.Id).Should().Equal("default", "a_first", "z_last");
+            packs.Select(p => p.Id).Should().Equal("default", "a_first", "id_fallback", "z_last");
             packs[0].DisplayName.Should().Be("Default");
+            packs[0].DisplayNameFor("zh_cn").Should().Be("默认");
             packs[0].Dark.Should().BeFalse();
             packs[1].DisplayName.Should().Be("First pack");
+            packs[1].DisplayNameFor("zh-CN").Should().Be("首个包");
             packs[1].Dark.Should().BeTrue();
-            warnings.Should().HaveCount(3);
+            packs[2].DisplayNameFor("en_us").Should().Be("id_fallback");
+            packs[2].DisplayNameFor("zh_cn").Should().Be("只有中文");
+            warnings.Should().HaveCount(4);
             warnings.Should().Contain(warning => warning.Contains("bad"));
+            warnings.Should().Contain(warning => warning.Contains("bad_names"));
             warnings.Should().Contain(warning => warning.Contains("missing"));
             warnings.Should().Contain(warning => warning.Contains("Bad ID"));
             TerminalTexturePacks.Find(packs, "missing").Should().BeSameAs(packs[0]);
@@ -116,6 +123,17 @@ public sealed class TerminalTexturePacksTests
             var pack = temp.CreateSubdirectory(id);
             File.WriteAllText(Path.Combine(pack.FullName, "pack.json"), json);
         }
+    }
+
+    [TestMethod]
+    public void BundledPackNamesAreLocalizedInTheirOwnManifests()
+    {
+        var packs = TerminalTexturePacks.Discover(TerminalAssets.PacksUnder(AppContext.BaseDirectory));
+        packs.Select(pack => pack.Id).Should().Equal("default", TerminalTexturePacks.DarkId);
+        packs[0].DisplayNameFor("en_us").Should().Be("Default");
+        packs[0].DisplayNameFor("zh_cn").Should().Be("默认");
+        packs[1].DisplayNameFor("en_us").Should().Be("Modernity Dark");
+        packs[1].DisplayNameFor("zh_cn").Should().Be("Modernity 暗色");
     }
 
     [TestMethod]

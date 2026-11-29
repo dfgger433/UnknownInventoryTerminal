@@ -74,6 +74,7 @@ public sealed class TerminalTextTests
         var shipped = TerminalText.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Lang", language + ".json")));
         shipped["settings.Language"].Should().Be(languageTitle).And.NotContain("{0}");
         shipped["settings.ContainerPlacement"].Should().Be(placementTitle).And.NotContain("{0}");
+        shipped.Keys.Should().NotContain(key => key.StartsWith("settings.TexturePack.", StringComparison.Ordinal));
         shipped["language.name"].Should().NotBeNullOrWhiteSpace();
         shipped["settings.ContainerPlacement.BestFit"].Should().NotContain("{0}");
         shipped["settings.ContainerPlacement.WeightReduction"].Should().NotContain("{0}");

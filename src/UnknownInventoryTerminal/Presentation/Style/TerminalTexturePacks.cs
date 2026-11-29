@@ -9,12 +9,48 @@ using Newtonsoft.Json.Linq;
 
 namespace UnknownInventoryTerminal
 {
-    internal sealed class TerminalTexturePack(string id, string root, string? displayName, bool dark = false)
+    internal sealed class TerminalTexturePack
     {
-        internal string Id { get; } = id;
-        internal string Root { get; } = root;
-        internal string? DisplayName { get; } = displayName;
-        internal bool Dark { get; } = dark;
+        private readonly IReadOnlyDictionary<string, string> _names;
+
+        // Keep the string overload for packs created by older callers and tests. A string name
+        // is the English fallback in the manifest format used before localized names were added.
+        internal TerminalTexturePack(string id, string root, string? displayName, bool dark = false)
+        {
+            Id = id;
+            Root = root;
+            Dark = dark;
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (!string.IsNullOrWhiteSpace(displayName)) names.Add("en_us", displayName.Trim());
+            _names = names;
+        }
+
+        internal TerminalTexturePack(string id, string root, IReadOnlyDictionary<string, string> names, bool dark = false)
+        {
+            if (names == null) throw new ArgumentNullException(nameof(names));
+            Id = id;
+            Root = root;
+            Dark = dark;
+            var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in names) copy.Add(entry.Key, entry.Value);
+            _names = copy;
+        }
+
+        internal string Id { get; }
+        internal string Root { get; }
+        internal string DisplayName => DisplayNameFor("en_us");
+        internal bool Dark { get; }
+
+        internal string DisplayNameFor(string? language)
+        {
+            if (language != null)
+            {
+                var normalized = language.Replace('-', '_');
+                if (_names.TryGetValue(language, out var localized) || _names.TryGetValue(normalized, out localized))
+                    return localized;
+            }
+            return _names.TryGetValue("en_us", out var english) ? english : Id;
+        }
     }
 
     internal static class TerminalTexturePacks
@@ -24,7 +60,7 @@ namespace UnknownInventoryTerminal
         internal static IReadOnlyList<TerminalTexturePack> Discover(string directory, Action<string>? warn = null)
         {
             // Keep the built-in fallback addressable even when its directory or manifest is missing.
-            var packs = new List<TerminalTexturePack> { new(DefaultId, TerminalAssets.PackAssets(directory, DefaultId), null) };
+            var packs = new List<TerminalTexturePack> { new(DefaultId, TerminalAssets.PackAssets(directory, DefaultId), (string?)null) };
             string[] directories;
             try { directories = Directory.GetDirectories(directory); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -44,11 +80,10 @@ namespace UnknownInventoryTerminal
                 try
                 {
                     var manifest = ReadObject(Path.Combine(packDirectory, "pack.json"));
-                    if (manifest["name"] is not JValue { Value: string name } || string.IsNullOrWhiteSpace(name) || name.Length > 80 ||
-                        name.Any(c => char.IsControl(c) || c is '<' or '>') ||
-                        (manifest.TryGetValue("dark", out var dark) && dark.Type != JTokenType.Boolean))
-                        throw new InvalidDataException("Expected a plain display name and optional boolean 'dark'.");
-                    var pack = new TerminalTexturePack(id, TerminalAssets.PackAssets(directory, id), name.Trim(),
+                    var names = ReadNames(manifest["name"]);
+                    if ((manifest.TryGetValue("dark", out var dark) && dark.Type != JTokenType.Boolean))
+                        throw new InvalidDataException("Expected a plain or localized 'name' and optional boolean 'dark'.");
+                    var pack = new TerminalTexturePack(id, TerminalAssets.PackAssets(directory, id), names,
                         id != DefaultId && (bool?)manifest["dark"] == true);
                     if (id == DefaultId) packs[0] = pack;
                     else packs.Add(pack);
@@ -63,6 +98,39 @@ namespace UnknownInventoryTerminal
 
         private static JObject ReadObject(string path) => JObject.Parse(File.ReadAllText(path),
             new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+
+        private static IReadOnlyDictionary<string, string> ReadNames(JToken? token)
+        {
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (token is JValue { Type: JTokenType.String, Value: string name })
+            {
+                AddName(names, "en_us", name);
+                return names;
+            }
+            if (token is not JObject localized || localized.Count == 0)
+                throw new InvalidDataException("Expected a plain or localized 'name'.");
+
+            foreach (var entry in localized.Properties())
+            {
+                if (!IsLanguageId(entry.Name) || entry.Value is not JValue { Type: JTokenType.String, Value: string value })
+                    throw new InvalidDataException("Localized pack names must map language IDs to plain strings.");
+                AddName(names, entry.Name, value);
+            }
+            return names;
+        }
+
+        private static void AddName(IDictionary<string, string> names, string language, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value.Length > 80 || value.Any(c => char.IsControl(c) || c is '<' or '>'))
+                throw new InvalidDataException("Pack names must be plain text between 1 and 80 characters.");
+            var normalizedLanguage = language.Replace('-', '_');
+            if (names.ContainsKey(normalizedLanguage))
+                throw new InvalidDataException("Localized pack names contain a duplicate language ID: " + language);
+            names.Add(normalizedLanguage, value.Trim());
+        }
+
+        private static bool IsLanguageId(string id) => id.Length is > 0 and <= 32 &&
+            id.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-');
 
         private static bool IsPackId(string id) => id.Length is > 0 and <= 48 &&
             (id[0] is >= 'a' and <= 'z' or >= '0' and <= '9') &&

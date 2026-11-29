@@ -15,7 +15,7 @@ namespace UnknownInventoryTerminal
         Search, SearchFocused, Tooltip, Button, ButtonFocus, ButtonHover, ButtonPressed, ButtonDisabled,
         Close, SortName, SortAmount, SortAscending, SortDescending, Back, Settings, Refresh, Thumb, ThumbDisabled, NativeButtonFace,
         SettingsBackground, SettingsToggleOff, SettingsToggleOn, SettingsToggleOffHover, SettingsToggleOnHover,
-        SettingsOption, SettingsOptionDisabled, SettingsOptionHover, SettingsOptionSelected, SettingsOptionPressed,
+        SettingsOption, SettingsOptionDisabled, SettingsOptionHover, SettingsOptionSelected, SettingsOptionPressed, SettingsOptionPressedHover,
         SettingsDropDownClosed, SettingsDropDownClosedDisabled, SettingsDropDownClosedHover, SettingsDropDownClosedPressed,
         SettingsDropDownOpen, SettingsDropDownOpenDisabled, SettingsDropDownOpenHover, SettingsDropDownOpenPressed,
         TerminalStyleSmall, TerminalStyleMedium, TerminalStyleTall, TerminalStyleFull, VerticalButtonsBg, VerticalButtonsBgVariant,
@@ -73,7 +73,7 @@ namespace UnknownInventoryTerminal
             if (hovered) return (open ? Ae2Image.SettingsDropDownOpenHover : Ae2Image.SettingsDropDownClosedHover,
                 0xFF294F70, 0xFF9CD3FF);
             return (open ? Ae2Image.SettingsDropDownOpen : Ae2Image.SettingsDropDownClosed,
-                0xFF413F54, open ? 0xFF9CD3FF : 0xFF9A9FB4);
+                0xFF413F54, 0xFF9A9FB4);
         }
 
         // Fixed caption box centered on the chevron; do not center it on the varying lower shadow.
@@ -85,28 +85,38 @@ namespace UnknownInventoryTerminal
             return open ? distance : ChevronHeight - 1 - distance;
         }
 
-        internal static bool HasChevron(int width, int height, bool open, Func<int, int, uint> pixel)
+        internal static int ChevronTopFor(int width, int height, bool open, Func<int, int, uint> pixel)
         {
-            if (width != Ae2SettingsLayout.FieldWidth || height < FieldContentHeight) return false;
-            for (var column = 0; column < ChevronWidth; column++)
-                if (pixel(ChevronLeft + column, ChevronTop + ChevronRow(open, column)) != 0xFF413F54) return false;
-            return true;
+            if (width != Ae2SettingsLayout.FieldWidth || height < FieldContentHeight) return -1;
+            for (var top = ChevronTop; top <= ChevronTop + 1; top++)
+            {
+                var matches = true;
+                for (var column = 0; column < ChevronWidth; column++)
+                    if (pixel(ChevronLeft + column, top + ChevronRow(open, column)) != 0xFF413F54)
+                    { matches = false; break; }
+                if (matches) return top;
+            }
+            return -1;
         }
+
+        internal static bool HasChevron(int width, int height, bool open, Func<int, int, uint> pixel) =>
+            ChevronTopFor(width, height, open, pixel) >= 0;
 
         // Recognize the complete original arrow before replacing any pixels. A custom
         // skin with different arrow artwork is drawn as-is, not stamped with a second arrow.
         internal static bool TryPaintChevron(int width, int height, bool open, Func<int, int, uint> pixel, Action<int, int> paint)
         {
-            if (!HasChevron(width, height, open, pixel)) return false;
+            var top = ChevronTopFor(width, height, open, pixel);
+            if (top < 0) return false;
             for (var column = 0; column < ChevronWidth; column++)
-                paint(ChevronLeft + column, ChevronTop + ChevronRow(open, column));
+                paint(ChevronLeft + column, top + ChevronRow(open, column));
             return true;
         }
 
         internal static int BundledFieldHeight(Ae2Image face) => face switch
         {
-            Ae2Image.SettingsDropDownClosed => 20,
-            Ae2Image.SettingsDropDownClosedHover or Ae2Image.SettingsDropDownOpen or Ae2Image.SettingsDropDownOpenHover => 19,
+            Ae2Image.SettingsDropDownClosed or Ae2Image.SettingsDropDownOpen => 20,
+            Ae2Image.SettingsDropDownClosedHover or Ae2Image.SettingsDropDownOpenHover => 19,
             _ => 18
         };
 
@@ -121,26 +131,30 @@ namespace UnknownInventoryTerminal
         }
 
         internal static Ae2Image Option(bool enabled, bool hovered, bool pressed, bool selected) => !enabled ? Ae2Image.SettingsOptionDisabled
-            : pressed ? Ae2Image.SettingsOptionPressed
+            : pressed ? hovered ? Ae2Image.SettingsOptionPressedHover : Ae2Image.SettingsOptionPressed
             : hovered ? Ae2Image.SettingsOptionHover
             : selected ? Ae2Image.SettingsOptionSelected : Ae2Image.SettingsOption;
 
-        internal static (int Top, int Height, (int X, int Y, int Width, int Height) Caption, uint Ink) OptionLayout(Ae2Image face, int scale)
+        internal static (int Top, int Height, (int X, int Y, int Width, int Height) Caption, uint Ink) OptionLayout(
+            Ae2Image face, int scale, int? sourceHeight = null)
         {
-            // Lift neither the hit rectangle nor the bottom of the rail. The face and
-            // caption each move one more pixel from rest to hover to press.
-            var (offset, ink) = face switch
+            // Press crops intentionally use different offsets: the non-hovered button's
+            // top border overlaps the previous row by one pixel, while the hovered one does not.
+            var (offset, defaultHeight, ink) = face switch
             {
-                Ae2Image.SettingsOptionHover => (1, 0xFF294F70u),
-                Ae2Image.SettingsOptionPressed => (2, 0xFF263D5Bu),
-                Ae2Image.SettingsOptionDisabled => (2, 0xFFBEC2D2u),
-                _ => (0, 0xFF171920u)
+                Ae2Image.SettingsOptionHover => (1, 17, 0xFF294F70u),
+                Ae2Image.SettingsOptionPressed => (1, 18, 0xFF263D5Bu),
+                Ae2Image.SettingsOptionSelected => (0, 18, 0xFF171920u),
+                Ae2Image.SettingsOptionPressedHover => (2, 17, 0xFF263D5Bu),
+                Ae2Image.SettingsOptionDisabled => (2, 17, 0xFFBEC2D2u),
+                _ => (0, 19, 0xFF171920u)
             };
             var top = offset * scale;
-            var height = Ae2SettingsLayout.OptionHeight * scale;
-            var caption = Ae2SettingsLayout.CaptionBounds(Ae2SettingsLayout.FieldWidth * scale, height, scale, field: false);
+            var height = (sourceHeight ?? defaultHeight) * scale;
+            var caption = Ae2SettingsLayout.CaptionBounds(Ae2SettingsLayout.FieldWidth * scale,
+                Ae2SettingsLayout.OptionHeight * scale, scale, field: false);
             caption.Y += top;
-            return (top, height - top, caption, ink);
+            return (top, height, caption, ink);
         }
     }
 

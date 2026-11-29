@@ -139,7 +139,11 @@ namespace UnknownInventoryTerminal
         // keep the dark ink even while the surrounding panel and other states use light ink.
         private static bool HasBrightButtonCenter(Ae2Image id, Ae2ImageRegion region, Texture2D texture)
         {
-            if (id is not (Ae2Image.ButtonFocus or Ae2Image.ButtonHover or Ae2Image.ButtonPressed or Ae2Image.SettingsOptionPressed))
+            if (id is not (Ae2Image.ButtonFocus or Ae2Image.ButtonHover or Ae2Image.ButtonPressed or
+                Ae2Image.SettingsOption or Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected or
+                Ae2Image.SettingsOptionPressed or Ae2Image.SettingsOptionPressedHover or Ae2Image.SettingsDropDownClosedHover or
+                Ae2Image.SettingsDropDownClosedPressed or Ae2Image.SettingsDropDownOpenHover or
+                Ae2Image.SettingsDropDownOpenPressed))
                 return false;
             Color32 center = texture.GetPixel(region.X + region.Width / 2, texture.height - 1 - region.Y - region.Height / 2);
             return center.a == 255 && 2126 * center.r + 7152 * center.g + 722 * center.b >= 1_500_000;

@@ -33,12 +33,7 @@ namespace UnknownInventoryTerminal
         internal static string LanguageLabel() => TerminalText.LanguageName(Language);
         internal static void SetLanguage(string language) => _language.Value = TerminalText.ResolveLanguage(language);
         internal static void SetTexturePack(string id) => _texturePack.Value = TerminalTexturePacks.Find(_texturePacks, id).Id;
-        internal static string TexturePackLabel(TerminalTexturePack pack) => pack.Id switch
-        {
-            TerminalTexturePacks.DefaultId => Label("TexturePack.default"),
-            TerminalTexturePacks.DarkId => Label("TexturePack.dark"),
-            _ => pack.DisplayName ?? pack.Id
-        };
+        internal static string TexturePackLabel(TerminalTexturePack pack) => pack.DisplayNameFor(TerminalText.Language);
 
         // Changed by the terminal-style toolbar button, like AE2's client-side TERMINAL_STYLE setting.
         private static ConfigEntry<TerminalHeight>? _terminalHeight;

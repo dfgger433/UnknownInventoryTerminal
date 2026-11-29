@@ -30,8 +30,9 @@ public sealed class Ae2ScreenStyleTests
             region.Border.Should().Be(image switch
             {
                 Ae2Image.SettingsBackground => 4,
-                Ae2Image.Tooltip or Ae2Image.SettingsOptionPressed => 3,
-                Ae2Image.SettingsOption or Ae2Image.SettingsOptionDisabled or Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected => 2,
+                Ae2Image.Tooltip => 3,
+                Ae2Image.SettingsOption or Ae2Image.SettingsOptionDisabled or Ae2Image.SettingsOptionHover or
+                    Ae2Image.SettingsOptionSelected or Ae2Image.SettingsOptionPressed or Ae2Image.SettingsOptionPressedHover => 2,
                 _ => 0
             });
             if (Ae2ScreenStyle.IsBoardPart(image))
@@ -107,7 +108,7 @@ public sealed class Ae2ScreenStyleTests
     [DataRow((int)Ae2Image.SettingsDropDownClosedDisabled, 0, 32, 18)]
     [DataRow((int)Ae2Image.SettingsDropDownClosedHover, 0, 64, 19)]
     [DataRow((int)Ae2Image.SettingsDropDownClosedPressed, 0, 96, 18)]
-    [DataRow((int)Ae2Image.SettingsDropDownOpen, 112, 64, 19)]
+    [DataRow((int)Ae2Image.SettingsDropDownOpen, 112, 0, 20)]
     [DataRow((int)Ae2Image.SettingsDropDownOpenDisabled, 112, 32, 18)]
     [DataRow((int)Ae2Image.SettingsDropDownOpenHover, 112, 64, 19)]
     [DataRow((int)Ae2Image.SettingsDropDownOpenPressed, 112, 96, 18)]
@@ -115,15 +116,53 @@ public sealed class Ae2ScreenStyleTests
     [DataRow((int)Ae2Image.SettingsOptionDisabled, 0, 160, 17)]
     [DataRow((int)Ae2Image.SettingsOptionHover, 112, 192, 17)]
     [DataRow((int)Ae2Image.SettingsOptionSelected, 0, 192, 18)]
+    [DataRow((int)Ae2Image.SettingsOptionPressed, 0, 192, 18)]
+    [DataRow((int)Ae2Image.SettingsOptionPressedHover, 112, 192, 17)]
     public void SettingsDropdownKeepsAllSourceEdges(int image, int x, int y, int height)
     {
+        var id = (Ae2Image)image;
         var style = ReadBundledStyle();
-        style.TryGet((Ae2Image)image, out var region).Should().BeTrue();
+        style.TryGet(id, out var region).Should().BeTrue();
         region.Texture.Should().Be("gui/widgets/drop_down_list.png");
         (region.X, region.Y, region.Width, region.Height).Should().Be((x, y, Ae2SettingsLayout.FieldWidth, height));
         using var png = PngPixels.Read(TextureFilePath(region.Texture));
         png.Alpha(x + region.Width - 1, y + 1).Should().BeGreaterThan(0);
         png.Alpha(x + region.Width / 2, y + region.Height).Should().Be(0);
+    }
+
+    [TestMethod]
+    public void DefaultAndDarkOptionCropsMatchBothButtonBorderStates()
+    {
+        var root = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        var darkStyle = Ae2ScreenStyle.Parse(File.ReadAllText(TerminalAssets.ScreenPath(root)), allowMissing: true);
+        darkStyle.Warnings.Should().BeEmpty();
+        var defaults = ReadBundledStyle();
+        var cases = new (Ae2Image Face, int DefaultX, int DefaultY, int DefaultHeight, int DarkX, int DarkY, int DarkHeight)[]
+        {
+            (Ae2Image.SettingsOption, 0, 128, 19, 0, 129, 18),
+            (Ae2Image.SettingsOptionDisabled, 0, 160, 17, 0, 160, 17),
+            (Ae2Image.SettingsOptionHover, 112, 192, 17, 112, 192, 17),
+            (Ae2Image.SettingsOptionSelected, 0, 192, 18, 0, 192, 18),
+            (Ae2Image.SettingsOptionPressed, 0, 192, 18, 0, 192, 18),
+            (Ae2Image.SettingsOptionPressedHover, 112, 192, 17, 112, 192, 17)
+        };
+        var standardPng = PngPixels.Read(TextureFilePath("gui/widgets/drop_down_list.png"));
+        var darkPng = PngPixels.Read(TerminalAssets.TexturePath(root, "gui/widgets/drop_down_list.png"));
+        foreach (var (face, standardX, standardY, standardHeight, darkX, darkY, darkHeight) in cases)
+        {
+            Check(defaults, standardPng, standardX, standardY, standardHeight);
+            Check(darkStyle, darkPng, darkX, darkY, darkHeight);
+
+            void Check(Ae2ScreenStyle style, PngPixels png, int x, int y, int height)
+            {
+                style.TryGet(face, out var region).Should().BeTrue();
+                (region.X, region.Y, region.Width, region.Height).Should().Be((x, y, 112, height));
+                Enumerable.Range(x, 112).Any(px => png.Alpha(px, y) > 0).Should().BeTrue($"{face} has a top edge");
+                Enumerable.Range(x, 112).Any(px => png.Alpha(px, y + height - 1) > 0).Should().BeTrue($"{face} has a bottom edge");
+                png.Alpha(x, y + height / 2).Should().BeGreaterThan(0);
+                png.Alpha(x + 111, y + height / 2).Should().BeGreaterThan(0);
+            }
+        }
     }
 
     [TestMethod]
@@ -148,8 +187,10 @@ public sealed class Ae2ScreenStyleTests
     [DataRow(true, false, false, true, (int)Ae2Image.SettingsOptionSelected, 0, 0xFF171920u)]
     [DataRow(true, true, false, false, (int)Ae2Image.SettingsOptionHover, 1, 0xFF294F70u)]
     [DataRow(true, true, false, true, (int)Ae2Image.SettingsOptionHover, 1, 0xFF294F70u)]
-    [DataRow(true, true, true, false, (int)Ae2Image.SettingsOptionPressed, 2, 0xFF263D5Bu)]
-    [DataRow(true, true, true, true, (int)Ae2Image.SettingsOptionPressed, 2, 0xFF263D5Bu)]
+    [DataRow(true, true, true, false, (int)Ae2Image.SettingsOptionPressedHover, 2, 0xFF263D5Bu)]
+    [DataRow(true, true, true, true, (int)Ae2Image.SettingsOptionPressedHover, 2, 0xFF263D5Bu)]
+    [DataRow(true, false, true, false, (int)Ae2Image.SettingsOptionPressed, 1, 0xFF263D5Bu)]
+    [DataRow(true, false, true, true, (int)Ae2Image.SettingsOptionPressed, 1, 0xFF263D5Bu)]
     [DataRow(false, true, true, true, (int)Ae2Image.SettingsOptionDisabled, 2, 0xFFBEC2D2u)]
     public void ExpandedOptionCaptionFollowsTheSameStateAsTheFace(bool enabled, bool hovered, bool pressed, bool selected,
         int image, int offset, uint expectedInk)
@@ -160,31 +201,47 @@ public sealed class Ae2ScreenStyleTests
         {
             var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
             top.Should().Be(offset * scale);
-            (top + height).Should().Be(Ae2SettingsLayout.OptionHeight * scale);
+            (top + height).Should().Be(((Ae2Image)image) switch
+            {
+                Ae2Image.SettingsOption => 19 * scale,
+                Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected => 18 * scale,
+                Ae2Image.SettingsOptionPressed or Ae2Image.SettingsOptionPressedHover or Ae2Image.SettingsOptionDisabled => 19 * scale,
+                _ => Ae2SettingsLayout.OptionHeight * scale
+            });
             caption.Should().Be((4 * scale, top + scale, 104 * scale, 15 * scale));
             ink.Should().Be(expectedInk);
         }
     }
 
     [TestMethod]
-    public void ExpandedOptionPressUsesTheButtonAtlasWithBordersAndFitsItsRow()
+    public void ExpandedOptionPressUsesSeparateAtlasFramesForHoverAndRest()
     {
         var style = ReadBundledStyle();
-        style.TryGet(Ae2Image.SettingsOptionPressed, out var region).Should().BeTrue();
-        style.TryGet(Ae2Image.ButtonPressed, out var toolbar).Should().BeTrue();
-        (region.Texture, region.X, region.Y, region.Width, region.Height)
-            .Should().Be((toolbar.Texture, toolbar.X, toolbar.Y, toolbar.Width, toolbar.Height));
-        using var png = PngPixels.Read(TextureFilePath(region.Texture));
-        for (var x = region.X; x < region.X + region.Width; x++)
+        style.TryGet(Ae2Image.SettingsOptionPressed, out var rest).Should().BeTrue();
+        style.TryGet(Ae2Image.SettingsOptionPressedHover, out var hover).Should().BeTrue();
+        (rest.Texture, rest.X, rest.Y, rest.Width, rest.Height).Should().Be(("gui/widgets/drop_down_list.png", 0, 192, 112, 18));
+        (hover.Texture, hover.X, hover.Y, hover.Width, hover.Height).Should().Be(("gui/widgets/drop_down_list.png", 112, 192, 112, 17));
+        using var png = PngPixels.Read(TextureFilePath(rest.Texture));
+        for (var x = rest.X; x < rest.X + rest.Width; x++)
         {
-            png.Alpha(x, region.Y).Should().Be(255);
-            png.Alpha(x, region.Y + region.Height - 1).Should().Be(255);
+            png.Alpha(x, rest.Y).Should().Be(255);
+            png.Alpha(x, rest.Y + rest.Height - 1).Should().Be(255);
+        }
+        for (var x = hover.X; x < hover.X + hover.Width; x++)
+        {
+            png.Alpha(x, hover.Y).Should().Be(255);
+            png.Alpha(x, hover.Y + hover.Height - 1).Should().Be(255);
         }
         foreach (var scale in new[] { 1, 2, 3, 4 })
         {
-            var (top, height, caption, _) = Ae2DropdownAppearance.OptionLayout(Ae2Image.SettingsOptionPressed, scale);
-            height.Should().BeGreaterThan(2 * region.Border * scale);
-            (caption.Y + caption.Height).Should().BeLessThan(top + height);
+            var (restTop, restHeight, restCaption, _) = Ae2DropdownAppearance.OptionLayout(Ae2Image.SettingsOptionPressed, scale, rest.Height);
+            var (hoverTop, hoverHeight, hoverCaption, _) = Ae2DropdownAppearance.OptionLayout(Ae2Image.SettingsOptionPressedHover, scale, hover.Height);
+            restTop.Should().Be(scale);
+            restHeight.Should().Be(18 * scale);
+            hoverTop.Should().Be(2 * scale);
+            hoverHeight.Should().Be(17 * scale);
+            (restCaption.Y + restCaption.Height).Should().BeLessThan(restTop + restHeight);
+            (hoverCaption.Y + hoverCaption.Height).Should().BeLessThan(hoverTop + hoverHeight);
         }
     }
 
@@ -193,7 +250,7 @@ public sealed class Ae2ScreenStyleTests
     [DataRow(false, true, true, false, (int)Ae2Image.SettingsDropDownClosedHover, 1, 0xFF294F70u)]
     [DataRow(false, true, true, true, (int)Ae2Image.SettingsDropDownClosedPressed, 2, 0xFF263D5Bu)]
     [DataRow(false, false, true, true, (int)Ae2Image.SettingsDropDownClosedDisabled, 2, 0xFFBEC2D2u)]
-    [DataRow(true, true, false, false, (int)Ae2Image.SettingsDropDownOpen, 1, 0xFF413F54u)]
+    [DataRow(true, true, false, false, (int)Ae2Image.SettingsDropDownOpen, 0, 0xFF413F54u)]
     [DataRow(true, true, true, false, (int)Ae2Image.SettingsDropDownOpenHover, 1, 0xFF294F70u)]
     [DataRow(true, true, true, true, (int)Ae2Image.SettingsDropDownOpenPressed, 2, 0xFF263D5Bu)]
     [DataRow(true, false, true, true, (int)Ae2Image.SettingsDropDownOpenDisabled, 2, 0xFFBEC2D2u)]
@@ -212,13 +269,16 @@ public sealed class Ae2ScreenStyleTests
             var abgr = png.Pixel(region.X + x, region.Y + y);
             return (abgr & 0xFF00FF00u) | ((abgr & 0xFFu) << 16) | ((abgr >> 16) & 0xFFu);
         }
+        var arrowTop = Ae2DropdownAppearance.ChevronTopFor(region.Width, region.Height, open, Pixel);
+        arrowTop.Should().BeGreaterThanOrEqualTo(Ae2DropdownAppearance.ChevronTop);
         var painted = new HashSet<(int X, int Y)>();
         Ae2DropdownAppearance.TryPaintChevron(region.Width, region.Height, open, Pixel, (x, y) => painted.Add((x, y)))
             .Should().BeTrue();
-        painted.Should().HaveCount(9).And.Contain((98, open ? 6 : 10));
+        painted.Should().HaveCount(9).And.Contain((98, arrowTop + (open ? 0 : 4)));
         Ae2DropdownAppearance.TryPaintChevron(region.Width, region.Height, !open, Pixel,
             (_, _) => Assert.Fail("A custom or mismatched chevron must not be partially recolored.")).Should().BeFalse();
-        Pixel(80, 8).Should().Be(visual.FallbackFill);
+        var fallbackPixel = open && !hover && !pressed ? 0xFF9A9FB4u : visual.FallbackFill;
+        Pixel(80, 8).Should().Be(fallbackPixel);
         Ae2DropdownAppearance.BundledFieldHeight(visual.Face).Should().Be(region.Height);
         foreach (var scale in new[] { 1, 2, 3, 4 })
         {

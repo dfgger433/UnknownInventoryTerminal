@@ -28,7 +28,7 @@
 | 部件 | PNG 源尺寸或裁切 `[x, y, 宽, 高]` | 游戏内 1× 尺寸 |
 |---|---|---|
 | 设置页背景 | [settings_background.png](textures/gui/settings/settings_background.png) 的 `[0, 0, 124, 82]`，四边各保留 4 px | 收起 124×133，展开时每行增加 19 px，四角和边框不缩放变形 |
-| 下拉字段及列表项 | [drop_down_list.png](textures/gui/widgets/drop_down_list.png) 提供带箭头的字段帧和列表项贴图；展开后的选项按下时复用 [terminal_controls.png](textures/gui/terminal/terminal_controls.png) 的按压帧 | 同宽 112 px；字段命中区高 20 px，文字和箭头随底图位移并使用同一状态颜色；列表行高 19 px，悬停和按下时底图与文字分别比常态下移 1 px 和 2 px，命中范围不变；超出四行可滚轮翻动 |
+| 下拉字段及列表项 | [drop_down_list.png](textures/gui/widgets/drop_down_list.png) 提供带箭头的字段帧和列表项状态帧；按下态使用左右两列的不同边框帧 | 同宽 112 px；字段命中区高 20 px，文字和箭头随底图位移并使用同一状态颜色；列表行高 19 px，悬停及按下底图和文字按源帧各自的边框位置绘制，命中范围不变；超出四行可滚轮翻动 |
 | 右上返回按钮 | [terminal_controls.png](textures/gui/terminal/terminal_controls.png)，底图源尺寸 18×20；悬停为 18×19 | 原尺寸绘制，悬停下移 1 px |
 | 左侧设置图标 | [terminal_controls.png](textures/gui/terminal/terminal_controls.png)，`[32, 48, 16, 16]` | 16×16 裁切，按可见像素居中 |
 | 使用后保持拖动 | [toggle.png](textures/gui/settings/toggle.png) 下半部：关闭 `[0,28,22,12]`、开启 `[0,40,22,12]`，对应的悬停态分别为 `[22,28,22,12]`、`[22,40,22,12]` | 原尺寸 22×12，靠左居中，文字在右，整行可点击 |

@@ -108,8 +108,8 @@ namespace UnknownInventoryTerminal
                     return hover;
                 case EventType.Repaint:
                     // Only the row that received the press can depress; do not move the hit rectangle.
-                    var face = Ae2DropdownAppearance.Option(enabled, hover, pressed: captured && hover, selected);
-                    var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
+                    var face = Ae2DropdownAppearance.Option(enabled, hover, pressed: captured, selected);
+                    var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale, _skin.SourceSize(face)?.y);
                     ink = _skin.ContrastInk(face, ink, muted: !enabled);
                     var painted = new Rect(bounds.x, bounds.y + top, bounds.width, height);
                     _skin.DrawPanel(painted, face, scale, enabled && (hover || selected) ? Ae2TerminalSkin.Focus : Ae2TerminalSkin.Slot);

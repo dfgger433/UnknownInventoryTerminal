@@ -26,6 +26,7 @@
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/vertical_button_bar_bottom.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/vertical_button_bar_variant.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/pack.json" />
+    <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/settings/cpu_selector.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/settings/settings_background.png" />
