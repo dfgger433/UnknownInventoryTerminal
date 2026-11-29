@@ -79,14 +79,7 @@ public sealed class Ae2SettingsControlsTests
         {
             Pass(EventType.Repaint, mouse, Draw).Should().BeFalse();
             var y = bounds.y + offset * Scale;
-            var height = face switch
-            {
-                Ae2Image.SettingsOptionPressedHover => 17,
-                Ae2Image.SettingsOptionPressed => 18,
-                Ae2Image.SettingsOptionHover => 17,
-                _ => 19 - offset
-            };
-            _skin.LastPanel.Should().Be((new Rect(bounds.x, y, bounds.width, height * Scale), face, Scale, fallback));
+            _skin.LastPanel.Should().Be((new Rect(bounds.x, y, bounds.width, (19 - offset) * Scale), face, Scale, fallback));
             _skin.LastFrame.Should().BeNull();
             AssertCaption(new Rect(bounds.x + 4 * Scale, y + Scale, 104 * Scale, 15 * Scale), ink);
         }
