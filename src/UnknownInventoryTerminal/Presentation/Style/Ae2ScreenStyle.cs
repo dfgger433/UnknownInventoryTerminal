@@ -138,19 +138,19 @@ namespace UnknownInventoryTerminal
         internal static (int Top, int Height, (int X, int Y, int Width, int Height) Caption, uint Ink) OptionLayout(
             Ae2Image face, int scale, int? sourceHeight = null)
         {
-            // Press crops intentionally use different offsets: the non-hovered button's
-            // top border overlaps the previous row by one pixel, while the hovered one does not.
-            var (offset, defaultHeight, ink) = face switch
+            // The hit row stays 19 px; each bundled frame includes its own top and bottom border,
+            // while the state offset preserves the exposed gap around sunken or selected rows.
+            var (offset, fallbackHeight, ink) = face switch
             {
-                Ae2Image.SettingsOptionHover => (1, 17, 0xFF294F70u),
-                Ae2Image.SettingsOptionPressed => (1, 18, 0xFF263D5Bu),
-                Ae2Image.SettingsOptionSelected => (0, 18, 0xFF171920u),
-                Ae2Image.SettingsOptionPressedHover => (2, 17, 0xFF263D5Bu),
-                Ae2Image.SettingsOptionDisabled => (2, 17, 0xFFBEC2D2u),
-                _ => (0, 19, 0xFF171920u)
+                Ae2Image.SettingsOptionHover => (1, 18, 0xFF294F70u),
+                Ae2Image.SettingsOptionPressed => (1, 19, 0xFF263D5Bu),
+                Ae2Image.SettingsOptionSelected => (0, 19, 0xFF171920u),
+                Ae2Image.SettingsOptionPressedHover => (2, 18, 0xFF263D5Bu),
+                Ae2Image.SettingsOptionDisabled => (2, 18, 0xFFBEC2D2u),
+                _ => (0, 20, 0xFF171920u)
             };
             var top = offset * scale;
-            var height = (sourceHeight ?? defaultHeight) * scale;
+            var height = (sourceHeight ?? fallbackHeight) * scale;
             var caption = Ae2SettingsLayout.CaptionBounds(Ae2SettingsLayout.FieldWidth * scale,
                 Ae2SettingsLayout.OptionHeight * scale, scale, field: false);
             caption.Y += top;

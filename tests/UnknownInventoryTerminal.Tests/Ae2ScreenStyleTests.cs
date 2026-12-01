@@ -112,12 +112,12 @@ public sealed class Ae2ScreenStyleTests
     [DataRow((int)Ae2Image.SettingsDropDownOpenDisabled, 112, 32, 18)]
     [DataRow((int)Ae2Image.SettingsDropDownOpenHover, 112, 64, 19)]
     [DataRow((int)Ae2Image.SettingsDropDownOpenPressed, 112, 96, 18)]
-    [DataRow((int)Ae2Image.SettingsOption, 0, 128, 19)]
-    [DataRow((int)Ae2Image.SettingsOptionDisabled, 0, 160, 17)]
-    [DataRow((int)Ae2Image.SettingsOptionHover, 112, 192, 17)]
-    [DataRow((int)Ae2Image.SettingsOptionSelected, 0, 192, 18)]
-    [DataRow((int)Ae2Image.SettingsOptionPressed, 0, 192, 18)]
-    [DataRow((int)Ae2Image.SettingsOptionPressedHover, 112, 192, 17)]
+    [DataRow((int)Ae2Image.SettingsOption, 0, 128, 20)]
+    [DataRow((int)Ae2Image.SettingsOptionDisabled, 0, 160, 18)]
+    [DataRow((int)Ae2Image.SettingsOptionHover, 112, 192, 18)]
+    [DataRow((int)Ae2Image.SettingsOptionSelected, 0, 192, 19)]
+    [DataRow((int)Ae2Image.SettingsOptionPressed, 0, 192, 19)]
+    [DataRow((int)Ae2Image.SettingsOptionPressedHover, 112, 192, 18)]
     public void SettingsDropdownKeepsAllSourceEdges(int image, int x, int y, int height)
     {
         var id = (Ae2Image)image;
@@ -127,11 +127,14 @@ public sealed class Ae2ScreenStyleTests
         (region.X, region.Y, region.Width, region.Height).Should().Be((x, y, Ae2SettingsLayout.FieldWidth, height));
         using var png = PngPixels.Read(TextureFilePath(region.Texture));
         png.Alpha(x + region.Width - 1, y + 1).Should().BeGreaterThan(0);
-        png.Alpha(x + region.Width / 2, y + region.Height).Should().Be(0);
+        png.Alpha(x + region.Width / 2, y + region.Height - 1).Should().BeGreaterThan(0,
+            "the bottom border must stay inside the crop");
+        png.Alpha(x + region.Width / 2, y + region.Height).Should().Be(0,
+            "the row gap below the bottom border must stay transparent");
     }
 
     [TestMethod]
-    public void DefaultAndDarkOptionCropsMatchBothButtonBorderStates()
+    public void DefaultAndDarkDropdownCropsStartOnTheLatestTopBorder()
     {
         var root = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
         var darkStyle = Ae2ScreenStyle.Parse(File.ReadAllText(TerminalAssets.ScreenPath(root)), allowMissing: true);
@@ -139,15 +142,23 @@ public sealed class Ae2ScreenStyleTests
         var defaults = ReadBundledStyle();
         var cases = new (Ae2Image Face, int DefaultX, int DefaultY, int DefaultHeight, int DarkX, int DarkY, int DarkHeight)[]
         {
-            (Ae2Image.SettingsOption, 0, 128, 19, 0, 129, 18),
-            (Ae2Image.SettingsOptionDisabled, 0, 160, 17, 0, 160, 17),
-            (Ae2Image.SettingsOptionHover, 112, 192, 17, 112, 192, 17),
-            (Ae2Image.SettingsOptionSelected, 0, 192, 18, 0, 192, 18),
-            (Ae2Image.SettingsOptionPressed, 0, 192, 18, 0, 192, 18),
-            (Ae2Image.SettingsOptionPressedHover, 112, 192, 17, 112, 192, 17)
+            (Ae2Image.SettingsDropDownClosed, 0, 0, 20, 0, 0, 20),
+            (Ae2Image.SettingsDropDownClosedDisabled, 0, 32, 18, 0, 32, 18),
+            (Ae2Image.SettingsDropDownClosedHover, 0, 64, 19, 0, 64, 19),
+            (Ae2Image.SettingsDropDownClosedPressed, 0, 96, 18, 0, 96, 18),
+            (Ae2Image.SettingsDropDownOpen, 112, 0, 20, 112, 0, 20),
+            (Ae2Image.SettingsDropDownOpenDisabled, 112, 32, 18, 112, 32, 18),
+            (Ae2Image.SettingsDropDownOpenHover, 112, 64, 19, 112, 64, 19),
+            (Ae2Image.SettingsDropDownOpenPressed, 112, 96, 18, 112, 96, 18),
+            (Ae2Image.SettingsOption, 0, 128, 20, 0, 128, 19),
+            (Ae2Image.SettingsOptionDisabled, 0, 160, 18, 0, 160, 18),
+            (Ae2Image.SettingsOptionHover, 112, 192, 18, 112, 192, 18),
+            (Ae2Image.SettingsOptionSelected, 0, 192, 19, 0, 192, 19),
+            (Ae2Image.SettingsOptionPressed, 0, 192, 19, 0, 192, 19),
+            (Ae2Image.SettingsOptionPressedHover, 112, 192, 18, 112, 192, 18)
         };
-        var standardPng = PngPixels.Read(TextureFilePath("gui/widgets/drop_down_list.png"));
-        var darkPng = PngPixels.Read(TerminalAssets.TexturePath(root, "gui/widgets/drop_down_list.png"));
+        using var standardPng = PngPixels.Read(TextureFilePath("gui/widgets/drop_down_list.png"));
+        using var darkPng = PngPixels.Read(TerminalAssets.TexturePath(root, "gui/widgets/drop_down_list.png"));
         foreach (var (face, standardX, standardY, standardHeight, darkX, darkY, darkHeight) in cases)
         {
             Check(defaults, standardPng, standardX, standardY, standardHeight);
@@ -156,9 +167,20 @@ public sealed class Ae2ScreenStyleTests
             void Check(Ae2ScreenStyle style, PngPixels png, int x, int y, int height)
             {
                 style.TryGet(face, out var region).Should().BeTrue();
+                region.Texture.Should().Be("gui/widgets/drop_down_list.png");
                 (region.X, region.Y, region.Width, region.Height).Should().Be((x, y, 112, height));
-                Enumerable.Range(x, 112).Any(px => png.Alpha(px, y) > 0).Should().BeTrue($"{face} has a top edge");
-                Enumerable.Range(x, 112).Any(px => png.Alpha(px, y + height - 1) > 0).Should().BeTrue($"{face} has a bottom edge");
+                TerminalTexturePacks.IsUsableRegion(face, region, png.Width, png.Height).Should().BeTrue();
+                Enumerable.Range(x, 112).Should().OnlyContain(px => png.Alpha(px, y) > 0,
+                    $"{face} keeps its top edge");
+                Enumerable.Range(x, 112).Should().OnlyContain(px => png.Alpha(px, y + height - 1) > 0,
+                    $"{face} keeps its bottom edge");
+                Enumerable.Range(x, 112).Should().OnlyContain(px => png.Alpha(px, y + height) == 0,
+                    $"{face} includes its full bottom border without clipping");
+                if (face is >= Ae2Image.SettingsOption and <= Ae2Image.SettingsOptionPressedHover)
+                {
+                    Luma(png.Pixel(x + 56, y)).Should().BeLessThan(Luma(png.Pixel(x + 56, y + 1)),
+                        $"{face} starts on the new one-pixel top border");
+                }
                 png.Alpha(x, y + height / 2).Should().BeGreaterThan(0);
                 png.Alpha(x + 111, y + height / 2).Should().BeGreaterThan(0);
             }
@@ -197,17 +219,14 @@ public sealed class Ae2ScreenStyleTests
     {
         var face = Ae2DropdownAppearance.Option(enabled, hovered, pressed, selected);
         face.Should().Be((Ae2Image)image);
+        // The click row stays 19 px; full-border crops retain their bottom edge while hover and pressed states sink.
+        Ae2SettingsLayout.OptionHeight.Should().Be(19);
+        var expectedBottom = face is Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected ? 19 : 20;
         foreach (var scale in new[] { 1, 2, 3, 4 })
         {
             var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
             top.Should().Be(offset * scale);
-            (top + height).Should().Be(((Ae2Image)image) switch
-            {
-                Ae2Image.SettingsOption => 19 * scale,
-                Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected => 18 * scale,
-                Ae2Image.SettingsOptionPressed or Ae2Image.SettingsOptionPressedHover or Ae2Image.SettingsOptionDisabled => 19 * scale,
-                _ => Ae2SettingsLayout.OptionHeight * scale
-            });
+            (top + height).Should().Be(expectedBottom * scale);
             caption.Should().Be((4 * scale, top + scale, 104 * scale, 15 * scale));
             ink.Should().Be(expectedInk);
         }
@@ -219,27 +238,29 @@ public sealed class Ae2ScreenStyleTests
         var style = ReadBundledStyle();
         style.TryGet(Ae2Image.SettingsOptionPressed, out var rest).Should().BeTrue();
         style.TryGet(Ae2Image.SettingsOptionPressedHover, out var hover).Should().BeTrue();
-        (rest.Texture, rest.X, rest.Y, rest.Width, rest.Height).Should().Be(("gui/widgets/drop_down_list.png", 0, 192, 112, 18));
-        (hover.Texture, hover.X, hover.Y, hover.Width, hover.Height).Should().Be(("gui/widgets/drop_down_list.png", 112, 192, 112, 17));
+        (rest.Texture, rest.X, rest.Y, rest.Width, rest.Height).Should().Be(("gui/widgets/drop_down_list.png", 0, 192, 112, 19));
+        (hover.Texture, hover.X, hover.Y, hover.Width, hover.Height).Should().Be(("gui/widgets/drop_down_list.png", 112, 192, 112, 18));
         using var png = PngPixels.Read(TextureFilePath(rest.Texture));
         for (var x = rest.X; x < rest.X + rest.Width; x++)
         {
             png.Alpha(x, rest.Y).Should().Be(255);
             png.Alpha(x, rest.Y + rest.Height - 1).Should().Be(255);
+            png.Alpha(x, rest.Y + rest.Height).Should().Be(0);
         }
         for (var x = hover.X; x < hover.X + hover.Width; x++)
         {
             png.Alpha(x, hover.Y).Should().Be(255);
             png.Alpha(x, hover.Y + hover.Height - 1).Should().Be(255);
+            png.Alpha(x, hover.Y + hover.Height).Should().Be(0);
         }
         foreach (var scale in new[] { 1, 2, 3, 4 })
         {
             var (restTop, restHeight, restCaption, _) = Ae2DropdownAppearance.OptionLayout(Ae2Image.SettingsOptionPressed, scale, rest.Height);
             var (hoverTop, hoverHeight, hoverCaption, _) = Ae2DropdownAppearance.OptionLayout(Ae2Image.SettingsOptionPressedHover, scale, hover.Height);
             restTop.Should().Be(scale);
-            restHeight.Should().Be(18 * scale);
+            restHeight.Should().Be(19 * scale);
             hoverTop.Should().Be(2 * scale);
-            hoverHeight.Should().Be(17 * scale);
+            hoverHeight.Should().Be(18 * scale);
             (restCaption.Y + restCaption.Height).Should().BeLessThan(restTop + restHeight);
             (hoverCaption.Y + hoverCaption.Height).Should().BeLessThan(hoverTop + hoverHeight);
         }
@@ -884,6 +905,10 @@ public sealed class Ae2ScreenStyleTests
         bytes.Should().HaveCount(4);
         return (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
     }
+
+    // PngPixels exposes little-endian RGBA; weigh only the three opaque channels.
+    private static long Luma(uint rgba) =>
+        2126 * (rgba & 0xFF) + 7152 * ((rgba >> 8) & 0xFF) + 722 * ((rgba >> 16) & 0xFF);
 
     // Minimal non-interlaced PNG reader (4/8-bit palette or 8-bit RGBA) for checking the shipped board art.
     private sealed class PngPixels : IDisposable

@@ -107,12 +107,20 @@ namespace UnknownInventoryTerminal
                     ev.Use();
                     return hover;
                 case EventType.Repaint:
-                    // Only the row that received the press can depress; do not move the hit rectangle.
+                    // Only the row that received the press can depress; the hit rectangle stays fixed,
+                    // so the state offset exposes the original background gap around the face.
                     var face = Ae2DropdownAppearance.Option(enabled, hover, pressed: captured, selected);
-                    var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale, _skin.SourceSize(face)?.y);
-                    ink = _skin.ContrastInk(face, ink, muted: !enabled);
+                    var selectedAtRest = face == Ae2Image.SettingsOptionSelected;
+                    var paintFace = selectedAtRest ? Ae2Image.SettingsOption : face;
+                    var sourceHeight = selectedAtRest
+                        ? _skin.SourceSize(face)?.y ?? Ae2DropdownAppearance.OptionLayout(face, 1).Height
+                        : _skin.SourceSize(paintFace)?.y;
+                    var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(paintFace, scale, sourceHeight);
+                    ink = _skin.ContrastInk(paintFace, ink, muted: !enabled);
+                    var fallback = enabled && hover ? Ae2TerminalSkin.Focus : Ae2TerminalSkin.Slot;
                     var painted = new Rect(bounds.x, bounds.y + top, bounds.width, height);
-                    _skin.DrawPanel(painted, face, scale, enabled && (hover || selected) ? Ae2TerminalSkin.Focus : Ae2TerminalSkin.Slot);
+                    _skin.DrawPanel(painted, paintFace, scale, fallback, sourceHeight);
+                    if (selectedAtRest) _skin.DrawPanelOutline(painted, face, scale, Ae2TerminalSkin.Focus);
                     DrawFittedText(new Rect(bounds.x + caption.X, bounds.y + caption.Y, caption.Width, caption.Height),
                         text, label, scale, Argb(ink));
                     break;

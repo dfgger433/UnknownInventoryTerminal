@@ -237,7 +237,7 @@ namespace UnknownInventoryTerminal
             return false;
         }
 
-        internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback)
+        internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback, int? sourceHeight = null)
         {
             if (Event.current.type != EventType.Repaint) return;
             if (Resolve(id) is not { Region: { Border: > 0 } region, Texture: var texture })
@@ -245,12 +245,13 @@ namespace UnknownInventoryTerminal
                 Draw(bounds, id, fallback);
                 return;
             }
+            var regionHeight = Math.Clamp(sourceHeight ?? region.Height, 1, region.Height);
             var border = Math.Min(region.Border, (int)Math.Min(bounds.width, bounds.height) / (2 * scale));
             for (var row = 0; row < 3; row++)
             for (var column = 0; column < 3; column++)
             {
                 var (sx, sw) = Ae2NineSlice.Span(region.Width, region.Border, column);
-                var (sy, sh) = Ae2NineSlice.Span(region.Height, region.Border, row);
+                var (sy, sh) = Ae2NineSlice.Span(regionHeight, region.Border, row);
                 var (x, w) = Ae2NineSlice.Span((int)bounds.width, border * scale, column);
                 var (y, h) = Ae2NineSlice.Span((int)bounds.height, border * scale, row);
                 if (w == 0 || h == 0) continue;
@@ -258,6 +259,47 @@ namespace UnknownInventoryTerminal
                     new Rect((float)(region.X + sx) / texture.width, (float)(texture.height - region.Y - sy - sh) / texture.height,
                         (float)sw / texture.width, (float)sh / texture.height));
             }
+        }
+
+        internal void DrawPanelOutline(Rect bounds, Ae2Image id, int scale, Color fallback)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (Resolve(id) is not { Region: var region, Texture: var texture })
+            {
+                FillOutline(bounds, Math.Max(1, scale), fallback);
+                return;
+            }
+
+            var thickness = Math.Min(scale, Math.Min((int)bounds.width / 2, (int)bounds.height / 2));
+            if (thickness <= 0) return;
+            DrawSource(bounds.x, bounds.y, bounds.width, thickness, 0, 0, region.Width, 1);
+            DrawSource(bounds.x, bounds.yMax - thickness, bounds.width, thickness, 0, region.Height - 1, region.Width, 1);
+            if (region.Height > 2)
+            {
+                DrawSource(bounds.x, bounds.y + thickness, thickness, bounds.height - 2 * thickness,
+                    0, 1, 1, region.Height - 2);
+                DrawSource(bounds.xMax - thickness, bounds.y + thickness, thickness, bounds.height - 2 * thickness,
+                    region.Width - 1, 1, 1, region.Height - 2);
+            }
+            return;
+
+            void DrawSource(float x, float y, float width, float height, int sx, int sy, int sw, int sh) =>
+                GUI.DrawTextureWithTexCoords(new Rect(x, y, width, height), texture,
+                    new Rect((float)(region.X + sx) / texture.width,
+                        (float)(texture.height - region.Y - sy - sh) / texture.height,
+                        (float)sw / texture.width, (float)sh / texture.height));
+        }
+
+        private static void FillOutline(Rect bounds, int thickness, Color color)
+        {
+            if (color.a <= 0) return;
+            var previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(bounds.x, bounds.y, bounds.width, thickness), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(bounds.x, bounds.yMax - thickness, bounds.width, thickness), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(bounds.x, bounds.y + thickness, thickness, bounds.height - 2 * thickness), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(bounds.xMax - thickness, bounds.y + thickness, thickness, bounds.height - 2 * thickness), Texture2D.whiteTexture);
+            GUI.color = previous;
         }
 
         internal Sprite? GetSprite(Ae2Image id)

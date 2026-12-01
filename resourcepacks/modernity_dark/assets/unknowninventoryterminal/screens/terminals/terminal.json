@@ -1,0 +1,18 @@
+{
+  "images": {
+    "settingsOption": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 128, 112, 19], "border": 2 },
+    "settingsOptionDisabled": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 160, 112, 18], "border": 2 },
+    "settingsOptionHover": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 192, 112, 18], "border": 2 },
+    "settingsOptionSelected": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 192, 112, 19], "border": 2 },
+    "settingsOptionPressed": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 192, 112, 19], "border": 2 },
+    "settingsOptionPressedHover": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 192, 112, 18], "border": 2 },
+    "settingsDropDownClosed": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 0, 112, 20] },
+    "settingsDropDownClosedDisabled": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 32, 112, 18] },
+    "settingsDropDownClosedHover": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 64, 112, 19] },
+    "settingsDropDownClosedPressed": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 96, 112, 18] },
+    "settingsDropDownOpen": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 0, 112, 20] },
+    "settingsDropDownOpenDisabled": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 32, 112, 18] },
+    "settingsDropDownOpenHover": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 64, 112, 19] },
+    "settingsDropDownOpenPressed": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 96, 112, 18] }
+  }
+}

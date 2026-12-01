@@ -78,14 +78,17 @@ namespace UnknownInventoryTerminal
         internal static readonly Color Slot = new Color32(163, 167, 184, 255);
         internal static readonly Color Focus = new Color32(170, 216, 255, 255);
         internal (Rect Bounds, Ae2Image Face, bool Open, uint Ink, uint Fill)? LastFrame { get; set; }
-        internal (Rect Bounds, Ae2Image Face, int Scale, Color Fallback)? LastPanel { get; set; }
+        internal (Rect Bounds, Ae2Image Face, int Scale, Color Fallback, int? SourceHeight)? LastPanel { get; set; }
+        internal (Rect Bounds, Ae2Image Face, int Scale, Color Fallback)? LastPanelOutline { get; set; }
 
         internal uint ContrastInk(Ae2Image _, uint normal, bool muted = false) => normal;
         internal Vector2Int? SourceSize(Ae2Image _) => null; // Exercise the bundled size fallback without loading assets.
         internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, uint ink, uint fallbackFill) =>
             LastFrame = (bounds, id, open, ink, fallbackFill);
-        internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback) =>
-            LastPanel = (bounds, id, scale, fallback);
+        internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback, int? sourceHeight = null) =>
+            LastPanel = (bounds, id, scale, fallback, sourceHeight);
+        internal void DrawPanelOutline(Rect bounds, Ae2Image id, int scale, Color fallback) =>
+            LastPanelOutline = (bounds, id, scale, fallback);
         internal bool Draw(Rect _, Ae2Image id, Color fallback) => throw new NotSupportedException("Toggle is not under test.");
     }
 }
