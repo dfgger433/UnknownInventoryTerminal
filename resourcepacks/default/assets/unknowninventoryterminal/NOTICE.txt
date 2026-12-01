@@ -77,3 +77,28 @@ CreativeCore snapshot includes GPLv3 and no separate CC grant for these PNGs
 was found: https://github.com/GTNH-Museum/CreativeCore/blob/1f850a3fdcca0f0e589d940d6432ed8740caa95a/LICENSE
 Confirm permission covering any retained CreativeCore material, or replace
 the sliders before public redistribution. This is not a project-wide license.
+
+Applied Energistics 2 ME Terminal backpack button atlas
+
+This notice applies to textures/gui/backpack/open_terminal.png in this pack.
+The face is adapted from the world model of the regular Applied Energistics 2
+ME Terminal (ae2:terminal), not the S_TERMINAL GUI icon. AE2 19.2.20 source:
+https://github.com/AppliedEnergistics/Applied-Energistics-2/releases/tag/neoforge/v19.2.20
+Source textures (monitor_front.png, terminal_bright.png, terminal_medium.png,
+and terminal_dark.png):
+https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/ef54477d756dca07800904777b3b4b1f400f4bcb/src/main/resources/assets/ae2/textures/part
+Upstream attribution and license:
+https://github.com/AppliedEnergistics/Applied-Energistics-2/blob/ef54477d756dca07800904777b3b4b1f400f4bcb/README.md#license
+
+The four layers were cropped, and the three light layers were tinted with
+the default purple Fluix palette. The composite was placed on button bases
+from this pack's textures/gui/terminal/terminal_controls.png, padded with
+transparency, and arranged into four states: normal, focus, hover/press,
+and disabled.
+
+Copyright (c) 2020 Ridanisaurus Rid
+Copyright (c) 2013-2020 AlgorithmX2 et al.
+This atlas is an adaptation under Creative Commons
+Attribution-NonCommercial-ShareAlike 3.0 Unported:
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+License text: https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode

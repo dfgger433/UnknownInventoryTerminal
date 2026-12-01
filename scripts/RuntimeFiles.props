@@ -8,6 +8,7 @@
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/licenses/modernity/LICENSE.txt" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/screens/terminals/terminal.json" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/backpack/open_terminal.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/fluid/fluid_slider_rail.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/fluid/fluid_slider_thumb.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/settings/cpu_selector.png" />
