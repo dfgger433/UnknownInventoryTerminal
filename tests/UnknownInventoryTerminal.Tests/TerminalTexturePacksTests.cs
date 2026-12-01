@@ -41,7 +41,9 @@ public sealed class TerminalTexturePacksTests
             if (image is Ae2Image.Header or Ae2Image.SettingsBackground or Ae2Image.SettingsDropDownClosed or
                 Ae2Image.Search or Ae2Image.Button or Ae2Image.Thumb)
                 usesDarkTexture.Should().BeTrue($"the dark pack should provide the core {image} artwork");
-            if (image == Ae2Image.NativeButtonFace) usesDarkTexture.Should().BeFalse("the placeholder is shared with default");
+            if (image is Ae2Image.NativeButtonFace or Ae2Image.BackpackOpen or Ae2Image.BackpackOpenFocus or
+                Ae2Image.BackpackOpenHover or Ae2Image.BackpackOpenDisabled)
+                usesDarkTexture.Should().BeFalse("the placeholder and the approved backpack button are shared with default");
             var resolved = candidates.First(candidate =>
                 IsUsablePng(candidate.Region, TerminalAssets.TexturePath(candidate.Pack.Root, candidate.Region.Texture), image));
             resolved.Pack.Should().BeSameAs(usesDarkTexture ? dark : standard);

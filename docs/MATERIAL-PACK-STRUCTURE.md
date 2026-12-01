@@ -49,6 +49,10 @@
 - 每项须同时写 `texture` 和 `srcRect`。`texture` 以 `unknowninventoryterminal:textures/gui/` 开头，以 `.png` 结尾；目录名和文件主名只用小写 ASCII 字母、数字、`_` 或 `-`，用 `/` 分隔。`srcRect` 是从 PNG 左上角起算的整数像素 `[x, y, 宽, 高]`，坐标非负、宽高为正且裁切不得越界。
 - `border` 是支持九宫格的控件四边各保留的源像素数，默认为 `0`；须为非负整数且 `2 × border < min(宽, 高)`。底板五段固定宽 141 px，高度依次为 17、18、18、18、99 px，且 `border` 为 `0`。按钮栏背景固定宽 21 px、高至少 7 px。其他尺寸与下拉状态键见[贴图说明](../resourcepacks/default/assets/unknowninventoryterminal/README.md)；[Modernity 暗色屏幕描述](../resourcepacks/modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json)展示了如何只覆盖下拉图集。
 
+## 原版背包入口
+
+替换[默认按钮图集](../resourcepacks/default/assets/unknowninventoryterminal/textures/gui/backpack/open_terminal.png)时，可直接放在包内同一 `textures/gui/backpack/open_terminal.png` 路径，不用改 `terminal.json`。默认图集为 72×20，从左到右是普通、焦点、悬停／按下、禁用四帧。需要改裁切时，在 `images` 中分别声明 `backpackOpen`、`backpackOpenFocus`、`backpackOpenHover`、`backpackOpenDisabled`，每帧必须为 18×20，不用九宫格。画面下沉及透明留白已画在状态帧中，点击范围不随之变化。内置 Modernity 暗色包沿用此默认紫屏按钮；默认按钮的普通帧也无法加载时，不显示入口，快捷键仍可使用。
+
 ## 回退与刷新
 
 - 未声明的控件先用默认裁切读所选包中的同路径 PNG；已声明的控件先用所选包的裁切和 PNG。PNG 缺失、无法解码或裁切无效时，回退到 `default` **自己的 PNG 和裁切**，不混用两包的裁切。

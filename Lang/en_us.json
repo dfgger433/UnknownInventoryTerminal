@@ -14,6 +14,7 @@
   "settings.ContainerPlacement.Manual": "Choose container manually",
   "settings.KeepDraggingAfterUse": "Keep item after action",
   "settings.KeepDraggingAfterUse.description": "Keep the item ready after one click on Use or Drain. Each click triggers once; turn it off to finish the drag.",
+  "backpack.openTerminal": "Open inventory terminal",
   "terminal.title": "Terminal",
   "terminal.search": "Search",
   "terminal.searchHint": "Search items (right-click to clear)",

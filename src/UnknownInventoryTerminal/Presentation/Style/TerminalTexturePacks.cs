@@ -160,6 +160,8 @@ namespace UnknownInventoryTerminal
 
         internal static bool IsUsableRegion(Ae2Image id, Ae2ImageRegion region, int width, int height) =>
             region.Fits(width, height) &&
+            (id is not (Ae2Image.BackpackOpen or Ae2Image.BackpackOpenFocus or Ae2Image.BackpackOpenHover or Ae2Image.BackpackOpenDisabled) ||
+                (region.Width == Ae2TerminalLayout.ButtonWidth && region.Height == Ae2TerminalLayout.ButtonHeight && region.Border == 0)) &&
             (!Ae2ScreenStyle.IsBoardPart(id) || (region.Width == Ae2TerminalLayout.BoardWidth &&
                 region.Height == Ae2ScreenStyle.BoardPartHeight(id) && region.Border == 0)) &&
             (!Ae2ButtonBarAppearance.IsBackground(id) || (region.Width == Ae2TerminalLayout.ButtonBarWidth &&

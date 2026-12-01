@@ -94,6 +94,15 @@ public sealed class TerminalTextTests
         description.Should().Contain(language == "en_us" ? "once" : "一次");
     }
 
+    [TestMethod]
+    [DataRow("en_us", "Open inventory terminal")]
+    [DataRow("zh_cn", "打开物品终端")]
+    public void BackpackButtonHasALocalizedTooltip(string language, string label)
+    {
+        var shipped = TerminalText.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Lang", language + ".json")));
+        shipped["backpack.openTerminal"].Should().Be(label);
+    }
+
     private static Dictionary<string, string> Dict(params (string Key, string Value)[] entries)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);

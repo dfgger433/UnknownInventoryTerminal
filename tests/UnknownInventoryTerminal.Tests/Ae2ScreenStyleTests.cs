@@ -50,6 +50,29 @@ public sealed class Ae2ScreenStyleTests
     }
 
     [TestMethod]
+    public void BackpackButtonAtlasPreservesTheFourApprovedPixelFrames()
+    {
+        const string texture = "gui/backpack/open_terminal.png";
+        var style = ReadBundledStyle();
+        var faces = new[] { Ae2Image.BackpackOpen, Ae2Image.BackpackOpenFocus, Ae2Image.BackpackOpenHover, Ae2Image.BackpackOpenDisabled };
+        var path = TextureFilePath(texture);
+        ReadPngDimensions(path).Should().Be((72, 20));
+        using var atlas = PngPixels.Read(path);
+        for (var i = 0; i < faces.Length; i++)
+        {
+            style.TryGet(faces[i], out var region).Should().BeTrue();
+            region.Texture.Should().Be(texture);
+            (region.X, region.Y, region.Width, region.Height, region.Border).Should().Be((18 * i, 0, 18, 20, 0));
+            atlas.Alpha(region.X + 9, 0).Should().Be(i < 2 ? (byte)255 : (byte)0);
+            var screenPixel = atlas.Pixel(region.X + 9, i < 2 ? 9 : 10);
+            screenPixel.Should().Be(atlas.Pixel(9, 9), "the screen moves one pixel with the sunken button");
+            ((screenPixel >> 16) & 255).Should().BeGreaterThan(screenPixel & 255, "the selected ME Terminal has a purple screen");
+        }
+        var wrongSize = new Ae2ImageRegion(texture, 0, 0, 18, 19, 0);
+        TerminalTexturePacks.IsUsableRegion(Ae2Image.BackpackOpen, wrongSize, 72, 20).Should().BeFalse();
+    }
+
+    [TestMethod]
     public void BundledDarkBoardKeepsOriginalAlphaAndGridContrast()
     {
         var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);

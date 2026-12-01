@@ -34,6 +34,7 @@ namespace UnknownInventoryTerminal
         private int _closedFrame = -1;
         private TerminalWindow? _window;
         private Ae2TerminalSkin? _terminalSkin;
+        private BackpackTerminalButton? _backpackButton;
         private NativeFlatInventoryPanel? _nativePanel;
         private InputShield? _shield;
         private Harmony? _harmony;
@@ -59,6 +60,8 @@ namespace UnknownInventoryTerminal
             _inputReady = GamePatches.Apply(_harmony, Logger);
             _shield = new InputShield();
             _terminalSkin = new Ae2TerminalSkin(Logger, packs[0], SettingsBridge.SelectedTexturePack);
+            if (_inputReady && GamePatches.ApplyBackpackButton(_harmony, Logger))
+                _backpackButton = new BackpackTerminalButton(_terminalSkin);
             _nativePanel = new NativeFlatInventoryPanel(Logger, _terminalSkin);
             _window = new TerminalWindow(_terminalSkin, GameInventoryAdapter.Capture, _nativePanel.EquipmentCount,
                 entries => _nativePanel.SetEntries(entries),
@@ -71,7 +74,10 @@ namespace UnknownInventoryTerminal
         {
             if (_window == null) return;
             if (!FluidBlocksInput && _terminalSkin!.SelectPack(SettingsBridge.SelectedTexturePack))
+            {
                 _nativePanel?.RefreshSkin();
+                _backpackButton?.RefreshArtwork();
+            }
             var fluidDialog = _nativePanel?.FluidDialog;
             fluidDialog?.AdvanceInputFrame();
             if (IsVisible)
@@ -111,6 +117,12 @@ namespace UnknownInventoryTerminal
         private void LateUpdate()
         {
             _nativePanel?.FluidDialog?.EndInputFrame();
+            if (_backpackButton is { } button)
+            {
+                var camera = PlayerCamera.main;
+                if (button.TakeClick(camera) && BackpackButtonVisible(camera) && TryOpenTerminal()) button.Hide();
+                else PresentBackpackButton(camera);
+            }
             if (IsVisible)
             {
                 if (!SessionValid()) Close();
@@ -280,6 +292,32 @@ namespace UnknownInventoryTerminal
             if (PlayerCamera.main && PlayerCamera.main.recipeFilterField && PlayerCamera.main.recipeFilterField.isFocused) return false;
             return !GameInventoryAdapter.ChatFocused;
         }
+        private static bool BackpackButtonVisible(PlayerCamera? camera) => Application.isFocused && !BlocksGameplay &&
+            GameInventoryAdapter.IsLocalCamera(camera) && camera!.body.alive && camera.body.conscious &&
+            camera.radialOpen && !camera.dragItem && !camera.currentContainer &&
+            (!camera.containerMenu || !camera.containerMenu.activeInHierarchy) && !NativeModalOpen(camera) &&
+            !(SettingsMenu.instance && SettingsMenu.instance.isActiveAndEnabled) && !ScrollableText.textExists &&
+            !(ConsoleScript.instance && ConsoleScript.instance.active) && !GameInventoryAdapter.ChatFocused &&
+            !(WorldGeneration.world && WorldGeneration.world.cutsceneActive) && EventSystem.current;
+
+        private void PresentBackpackButton(PlayerCamera? camera)
+        {
+            if (!camera) _backpackButton?.DestroyView();
+            else if (!BackpackButtonVisible(camera)) _backpackButton?.Hide();
+            else _backpackButton?.Present(camera, CanToggle());
+        }
+
+        internal static void SampleBackpackPress(PlayerCamera camera)
+        {
+            if (Instance is not { isActiveAndEnabled: true, _backpackButton: { } button } plugin || camera != PlayerCamera.main)
+                return;
+            // Update before the game's raycasts, independent of the EventSystem's Update order.
+            plugin.PresentBackpackButton(camera);
+            button.SamplePress(camera);
+        }
+
+        internal static bool OwnsBackpackPress(PlayerCamera camera) => Instance?._backpackButton?.OwnsPress(camera) == true;
+
         internal bool TryOpenTerminal()
         {
             if (!isActiveAndEnabled || _closing || _sessionActive || !_inputReady || _window == null || !CanToggle()) return false;
@@ -299,6 +337,7 @@ namespace UnknownInventoryTerminal
                 _window.Open();
                 _shield?.SetVisible(true);
                 _nativePanel?.SetVisible(true);
+                _backpackButton?.Hide();
                 return IsVisible;
             }
             catch (Exception ex)
@@ -463,9 +502,17 @@ namespace UnknownInventoryTerminal
         }
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused) Close();
+            if (!focused)
+            {
+                _backpackButton?.Hide();
+                Close();
+            }
         }
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            _backpackButton?.DestroyView();
+            Close();
+        }
         private void OnDestroy()
         {
             Close();
@@ -495,6 +542,15 @@ namespace UnknownInventoryTerminal
             Patch(harmony, AccessTools.TypeByName("Together.Chat"), "Update", nameof(ChatPrefix), log);
             return ready;
         }
+        internal static bool ApplyBackpackButton(Harmony harmony, ManualLogSource log) =>
+            Patch(harmony, typeof(PlayerCamera), "Update", nameof(BackpackUpdatePrefix), log) &
+            Patch(harmony, typeof(PlayerCamera), "HandleAttacks", nameof(BackpackAttackPrefix), log);
+
+        private static void BackpackUpdatePrefix(PlayerCamera __instance) => Plugin.SampleBackpackPress(__instance);
+
+        private static bool BackpackAttackPrefix(PlayerCamera __instance) =>
+            KeyBinds.GetBind("attack") != KeyCode.Mouse0 || !Plugin.OwnsBackpackPress(__instance);
+
         private static bool Patch(Harmony harmony, Type? type, string methodName, string? prefixName, ManualLogSource log, string? postfixName = null)
         {
             try
@@ -549,7 +605,13 @@ namespace UnknownInventoryTerminal
         }
         private static bool DraggingPrefix(PlayerCamera __instance, ref List<RaycastResult> uiCasts)
         {
-            if (!Plugin.BlocksGameplay) return true;
+            if (!Plugin.BlocksGameplay)
+            {
+                // A UI hit alone does not stop native pickup or its world fallback. Only
+                // suppress Mouse0 edges owned by this button, never another key or a live drag.
+                return __instance.dragItem || KeyBinds.GetBind("iteminteract") != KeyCode.Mouse0 ||
+                    !(Input.GetMouseButtonDown(0) || Input.GetMouseButtonUp(0)) || !Plugin.OwnsBackpackPress(__instance);
+            }
             // Keep the closing input blocked without clearing the drag handed back to the game.
             if (!Plugin.IsVisible) return false;
             if (!Plugin.CanInteract(__instance)) { Plugin.CancelDrag(__instance); return false; }
