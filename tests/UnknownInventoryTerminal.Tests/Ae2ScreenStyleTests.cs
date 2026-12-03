@@ -73,6 +73,43 @@ public sealed class Ae2ScreenStyleTests
     }
 
     [TestMethod]
+    public void DarkBackpackButtonUsesDarkToolbarFacesAndPreservesThePurpleScreen()
+    {
+        const string backpack = "gui/backpack/open_terminal.png";
+        const string controls = "gui/terminal/terminal_controls.png";
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        var style = ReadBundledStyle();
+        using var standard = PngPixels.Read(TextureFilePath(backpack));
+        using var dark = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, backpack));
+        using var bases = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, controls));
+        (dark.Width, dark.Height).Should().Be((standard.Width, standard.Height));
+
+        foreach (var (backpackState, toolbarState) in new[]
+        {
+            (Ae2Image.BackpackOpen, Ae2Image.Button), (Ae2Image.BackpackOpenFocus, Ae2Image.ButtonFocus),
+            (Ae2Image.BackpackOpenHover, Ae2Image.ButtonHover), (Ae2Image.BackpackOpenDisabled, Ae2Image.ButtonDisabled)
+        })
+        {
+            style.TryGet(backpackState, out var frame).Should().BeTrue();
+            style.TryGet(toolbarState, out var face).Should().BeTrue();
+            var offset = Ae2ToolbarAppearance.OffsetY(toolbarState);
+            for (var y = 0; y < frame.Height; y++)
+            for (var x = 0; x < frame.Width; x++)
+            {
+                var faceY = y - offset;
+                if (faceY < 0) dark.Alpha(frame.X + x, frame.Y + y).Should().Be(0);
+                else
+                {
+                    var expected = x is >= 3 and < 15 && faceY is >= 3 and < 15
+                        ? standard.Pixel(frame.X + x, frame.Y + y)
+                        : bases.Pixel(face.X + x, face.Y + faceY);
+                    dark.Pixel(frame.X + x, frame.Y + y).Should().Be(expected, $"{backpackState} pixel ({x}, {y})");
+                }
+            }
+        }
+    }
+
+    [TestMethod]
     public void BundledDarkBoardKeepsOriginalAlphaAndGridContrast()
     {
         var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);

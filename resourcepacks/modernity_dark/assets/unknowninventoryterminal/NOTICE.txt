@@ -39,6 +39,13 @@ https://creativecommons.org/licenses/by-nc-sa/3.0/
 Source:
 https://github.com/AppliedEnergistics/Applied-Energistics-2/tree/f0ee8bf4bf35431b9f43788401aa609ca2adbcef/src/main/resources/assets/ae2/textures
 
+The textures/gui/backpack/open_terminal.png atlas combines the four
+Modernity Dark toolbar button bases with the purple ME Terminal face from
+this mod's default pack. The icon pixels, state offsets, and 18x20 frame
+sizes are preserved. See the backpack atlas section in the default pack's
+NOTICE.txt for the ME Terminal source, attribution, and CC BY-NC-SA 3.0
+license.
+
 This pack does not include the CreativeCore/Modernity fluid slider textures.
 Those remain supplied by the default pack because no matching dark replacement
 was present in the supplied source tree.

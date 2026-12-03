@@ -51,7 +51,7 @@
 
 ## 原版背包入口
 
-替换[默认按钮图集](../resourcepacks/default/assets/unknowninventoryterminal/textures/gui/backpack/open_terminal.png)时，可直接放在包内同一 `textures/gui/backpack/open_terminal.png` 路径，不用改 `terminal.json`。默认图集为 72×20，从左到右是普通、焦点、悬停／按下、禁用四帧。需要改裁切时，在 `images` 中分别声明 `backpackOpen`、`backpackOpenFocus`、`backpackOpenHover`、`backpackOpenDisabled`，每帧必须为 18×20，不用九宫格。画面下沉及透明留白已画在状态帧中，点击范围不随之变化。内置 Modernity 暗色包沿用此默认紫屏按钮；默认按钮的普通帧也无法加载时，不显示入口，快捷键仍可使用。
+替换[默认按钮图集](../resourcepacks/default/assets/unknowninventoryterminal/textures/gui/backpack/open_terminal.png)时，可直接放在包内同一 `textures/gui/backpack/open_terminal.png` 路径，不用改 `terminal.json`。默认图集为 72×20，从左到右是普通、焦点、悬停／按下、禁用四帧。需要改裁切时，在 `images` 中分别声明 `backpackOpen`、`backpackOpenFocus`、`backpackOpenHover`、`backpackOpenDisabled`，每帧必须为 18×20，不用九宫格。画面下沉及透明留白已画在状态帧中，点击范围不随之变化。内置默认包和 Modernity 暗色包各自提供对应底座的四态图集，共用紫屏图标。自定义包未提供有效裁切或贴图时逐帧回退默认包。默认按钮的普通帧也无法加载时，入口隐藏，快捷键仍可使用。
 
 ## 回退与刷新
 
