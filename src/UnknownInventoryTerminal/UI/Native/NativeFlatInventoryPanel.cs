@@ -36,7 +36,7 @@ namespace UnknownInventoryTerminal
 
             public void OnPointerClick(PointerEventData e)
             {
-                if (Owner.InteractionInProgress() || string.IsNullOrEmpty(BrowseId)) return;
+                if (InteractionInProgress() || string.IsNullOrEmpty(BrowseId)) return;
                 if (e.button is PointerEventData.InputButton.Left or PointerEventData.InputButton.Middle)
                     NeiBridge.TryOpenOrder(Owner._log, BrowseId);
                 else if (e.button == PointerEventData.InputButton.Right)
@@ -1014,6 +1014,7 @@ namespace UnknownInventoryTerminal
                 face.color = Color.clear;
                 TerminalHitSurface.Enable(face);
                 tile = root.GetComponent<CraftTile>();
+                tile.Owner = this;
                 tile.Icon = Add(root.transform, "Recipe icon", typeof(Image)).GetComponent<Image>();
                 tile.Icon.raycastTarget = false;
                 tile.Icon.preserveAspect = true;
@@ -1023,7 +1024,10 @@ namespace UnknownInventoryTerminal
                 tile.Label.text = "C";
                 _craftTiles[key] = tile;
             }
+            tile.BrowseId = entry.BrowseId;
             tile.DisplayName = entry.DisplayName;
+            tile.RecipeName = entry.RecipeName;
+            tile.Label.text = string.IsNullOrWhiteSpace(entry.BadgeText) ? "C" : entry.BadgeText!;
             if (entry.Icon is ValueTuple<Sprite, Color> artwork && artwork.Item1)
             {
                 tile.Icon.sprite = artwork.Item1;

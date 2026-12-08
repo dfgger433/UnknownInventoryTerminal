@@ -361,6 +361,13 @@ namespace UnknownInventoryTerminal
             _ => Ae2Image.TerminalStyleSmall
         };
 
+        private static Ae2Image BrowseIcon(TerminalBrowseMode mode) => mode switch
+        {
+            TerminalBrowseMode.Stored => Ae2Image.BrowseStored,
+            TerminalBrowseMode.Craftable => Ae2Image.BrowseCraftable,
+            _ => Ae2Image.BrowseStoredAndCraftable
+        };
+
         private void PaintButton(Rect hit, TerminalButton button, Ae2Image icon, string fallback)
         {
             var ev = Event.current;
