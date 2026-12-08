@@ -18,7 +18,7 @@ namespace UnknownInventoryTerminal
         private readonly Image _searchFace;
         private readonly TerminalControlHint _hint;
         private readonly TMP_InputField _search;
-        private readonly ButtonVisual?[] _buttons = new ButtonVisual[(int)TerminalButton.Return + 1];
+        private readonly ButtonVisual?[] _buttons = new ButtonVisual[(int)TerminalButton.Browse + 1];
         private Vector2 _pointer;
         private Ae2TerminalLayout _layout;
 
@@ -107,7 +107,7 @@ namespace UnknownInventoryTerminal
             if (search.Contains(_pointer)) _hint.Offer(search, TerminalText.Get("terminal.searchHint"), below: true);
         }
 
-        internal void DrawButton(TerminalButton button, TerminalButton focused, TerminalButton pressed, Ae2Image icon, string hint, string fallback,
+        internal void DrawButton(TerminalButton button, TerminalButton focused, TerminalButton pressed, Ae2Image? icon, string hint, string fallback,
             bool visible = true, bool hintBelow = false, bool enabled = true)
         {
             ref var visual = ref _buttons[(int)button];
@@ -122,7 +122,7 @@ namespace UnknownInventoryTerminal
                 visual = new ButtonVisual(image, Picture(image.transform, "Icon"), Label(image.transform, "Fallback", TextAlignmentOptions.Center));
             }
             visual.Face.gameObject.SetActive(true);
-            var (x, y) = TerminalButtonInput.Origin(button);
+            var (x, y) = TerminalButtonInput.Origin(_layout, button);
             var hit = Area(x, y, Ae2TerminalLayout.ButtonWidth, Ae2TerminalLayout.ButtonHeight);
             var hovered = hit.Contains(_pointer);
             var iconVisible = _skin.ApplyToolbarFace(visual.Face, visual.Icon, hit.position, icon, _layout.Scale,

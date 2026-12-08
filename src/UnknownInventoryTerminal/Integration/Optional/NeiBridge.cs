@@ -19,17 +19,16 @@ namespace UnknownInventoryTerminal
         private static bool _warned;
 
         // Resolve lazily so a provider loaded after this plugin can still supply recipes.
-        internal static bool IsAvailable
+        internal static bool IsAvailable(ManualLogSource log)
         {
-            get
+            try
             {
-                try { return Resolve() != null; }
-                catch (Exception) { return false; }
+                if (Resolve() != null) return true;
+                if (_bindingFailure != null) Warn(log, _bindingFailure);
             }
+            catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); }
+            return false;
         }
-
-        internal static IReadOnlyList<CraftableEntry> CaptureCraftables(ManualLogSource log) =>
-            TryCaptureCraftables(log) ?? Array.Empty<CraftableEntry>();
 
         // A successful empty snapshot is distinct from an unavailable provider or a read error.
         internal static IReadOnlyList<CraftableEntry>? TryCaptureCraftables(ManualLogSource log)

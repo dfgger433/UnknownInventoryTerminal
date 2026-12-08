@@ -35,6 +35,21 @@ public sealed class TerminalButtonInputTests
     }
 
     [TestMethod]
+    [DataRow((int)TerminalHeight.Small)]
+    [DataRow((int)TerminalHeight.Full)]
+    public void BrowseButtonUsesTheRightMarginOnlyWhenAvailable(int height)
+    {
+        var layout = new Ae2TerminalLayout(1920, 1080, (TerminalHeight)height);
+        var (x, y) = TerminalButtonInput.Origin(layout, TerminalButton.Browse);
+        x.Should().BeGreaterThanOrEqualTo(Ae2TerminalLayout.Rail + Ae2TerminalLayout.Inset + Ae2TerminalLayout.GridWidth);
+        y.Should().BeGreaterThan(layout.StatusTop);
+        var screenX = layout.Left + (x + 1) * layout.Scale;
+        var screenY = layout.Top + (y + 1) * layout.Scale;
+        TerminalButtonInput.HitTest(layout, screenX, screenY, canReturn: true).Should().Be(TerminalButton.None);
+        TerminalButtonInput.HitTest(layout, screenX, screenY, canReturn: true, browseAvailable: true).Should().Be(TerminalButton.Browse);
+    }
+
+    [TestMethod]
     public void LeftPressAndReleaseTriggersEachButtonOnceIndependentlyOfFocusAndRepaint()
     {
         var input = new TerminalButtonInput();

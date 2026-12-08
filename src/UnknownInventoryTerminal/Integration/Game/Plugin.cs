@@ -64,7 +64,7 @@ namespace UnknownInventoryTerminal
                 _backpackButton = new BackpackTerminalButton(_terminalSkin);
             _nativePanel = new NativeFlatInventoryPanel(Logger, _terminalSkin);
             _window = new TerminalWindow(_terminalSkin, GameInventoryAdapter.Capture, _nativePanel.EquipmentCount,
-                entries => _nativePanel.SetEntries(entries),
+                _nativePanel.SetEntries,
                 ex => Logger.LogWarning("Terminal read failed: " + ex.Message),
                 _nativePanel.SetLayout, () => _nativePanel.CanReturnToGroups, _nativePanel.ReturnToGroups);
             _pinyin = PinyinBridge.Register(Logger);
@@ -473,8 +473,9 @@ namespace UnknownInventoryTerminal
                 }
                 // Keep the blocker hit, but exclude all item targets while settings own the pointer.
                 if (plugin._window?.BlocksInventoryInput == true) continue;
-                // Extension controls receive ordinary UGUI events, not native item actions.
-                if (terminalPoint && plugin._nativePanel?.ContainsExtension(hit.gameObject) == true) return result;
+                // Extension controls and recipe previews must not relay hits to native item actions.
+                if (terminalPoint && plugin._nativePanel is { } panel &&
+                    (panel.ContainsExtension(hit.gameObject) || panel.IsReadOnlyTile(hit.gameObject))) return result;
                 if (!terminalPoint || plugin._nativePanel?.Contains(hit.gameObject) != true) continue;
                 plugin._nativePanel.ResolveItemHit(ref hit);
                 if (ValidHit(hit)) result.Add(hit);

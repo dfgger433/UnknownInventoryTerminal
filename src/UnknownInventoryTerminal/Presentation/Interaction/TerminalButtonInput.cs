@@ -2,7 +2,7 @@
 
 namespace UnknownInventoryTerminal
 {
-    internal enum TerminalButton { None, Close, Sort, Direction, Style, Settings, Return, SettingsBack }
+    internal enum TerminalButton { None, Close, Sort, Direction, Style, Settings, Return, Browse, SettingsBack }
 
     // The same rectangles drive drawing and input, but clicks do not depend on IMGUI control IDs or repaint order.
     internal sealed class TerminalButtonInput
@@ -19,15 +19,21 @@ namespace UnknownInventoryTerminal
             y >= SettingsCloseY && y < SettingsCloseY + Ae2TerminalLayout.ButtonHeight
                 ? TerminalButton.SettingsBack : TerminalButton.None;
 
-        internal static (int X, int Y) Origin(TerminalButton button) => button == TerminalButton.Close
-            ? (Ae2TerminalLayout.CloseX, Ae2TerminalLayout.CloseY)
-            : (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY((int)button - (int)TerminalButton.Sort));
+        internal static (int X, int Y) Origin(Ae2TerminalLayout layout, TerminalButton button) => button switch
+        {
+            TerminalButton.Close => (Ae2TerminalLayout.CloseX, Ae2TerminalLayout.CloseY),
+            // The right margin below the scrollbar is clear of the equipment grid and drag rail.
+            TerminalButton.Browse => (Ae2TerminalLayout.CloseX, layout.StatusTop + 2),
+            _ => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY((int)button - (int)TerminalButton.Sort))
+        };
 
-        internal static TerminalButton HitTest(Ae2TerminalLayout layout, float screenX, float screenY, bool canReturn)
+        internal static TerminalButton HitTest(Ae2TerminalLayout layout, float screenX, float screenY, bool canReturn,
+            bool browseAvailable = false)
         {
             var x = (screenX - layout.Left) / layout.Scale;
             var y = (screenY - layout.Top) / layout.Scale;
             if (Contains(TerminalButton.Close)) return TerminalButton.Close;
+            if (browseAvailable && Contains(TerminalButton.Browse)) return TerminalButton.Browse;
             var last = canReturn ? TerminalButton.Return : TerminalButton.Settings;
             for (var button = TerminalButton.Sort; button <= last; button++)
                 if (Contains(button)) return button;
@@ -35,7 +41,7 @@ namespace UnknownInventoryTerminal
 
             bool Contains(TerminalButton button)
             {
-                var (left, top) = Origin(button);
+                var (left, top) = Origin(layout, button);
                 return x >= left && x < left + Ae2TerminalLayout.ButtonWidth &&
                     y >= top && y < top + Ae2TerminalLayout.ButtonHeight;
             }

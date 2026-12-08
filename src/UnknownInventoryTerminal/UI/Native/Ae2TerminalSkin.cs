@@ -363,7 +363,7 @@ namespace UnknownInventoryTerminal
         }
 
         // Shared by ordinary toolbar buttons and fixed use/drain hit targets.
-        internal bool ApplyToolbarFace(Image image, Image glyph, Vector2 origin, Ae2Image icon, int scale,
+        internal bool ApplyToolbarFace(Image image, Image glyph, Vector2 origin, Ae2Image? icon, int scale,
             bool hovered, bool focused, bool pressed = false, bool enabled = true)
         {
             var face = Ae2ToolbarAppearance.Face(hovered, focused, pressed, enabled);
@@ -372,14 +372,14 @@ namespace UnknownInventoryTerminal
             NativeFlatInventoryPanel.Position(image.rectTransform, new Rect(origin.x, origin.y + offset * scale,
                 size.x * scale, size.y * scale));
             Apply(image, face, Shell);
-            if (SourceSize(icon) is not { } iconSize || VisibleBounds(icon) is not { } bounds)
+            if (icon is not { } art || SourceSize(art) is not { } iconSize || VisibleBounds(art) is not { } bounds)
             {
                 glyph.gameObject.SetActive(false);
                 return false;
             }
             var (x, y) = Ae2ToolbarAppearance.CenterIcon(bounds, size.x, size.y, scale);
             NativeFlatInventoryPanel.Position(glyph.rectTransform, new Rect(x, y, iconSize.x * scale, iconSize.y * scale));
-            Apply(glyph, icon, Color.clear);
+            Apply(glyph, art, Color.clear);
             glyph.gameObject.SetActive(true);
             return true;
         }
