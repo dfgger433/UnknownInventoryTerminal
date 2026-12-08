@@ -21,7 +21,8 @@ namespace UnknownInventoryTerminal
         TerminalStyleSmall, TerminalStyleMedium, TerminalStyleTall, TerminalStyleFull, VerticalButtonsBg, VerticalButtonsBgVariant,
         DragDrain, DragUse, DragPin, DragUnpin, UnavailableSlotBadge, PinnedRow, PinnedRowGutter, ScrollGrooveTop, VerticalButtonsBgBottom,
         FluidRailLeft, FluidRailMiddle, FluidRailRight, FluidThumb,
-        BackpackOpen, BackpackOpenFocus, BackpackOpenHover, BackpackOpenDisabled
+        BackpackOpen, BackpackOpenFocus, BackpackOpenHover, BackpackOpenDisabled,
+        BrowseStoredAndCraftable, BrowseStored, BrowseCraftable
     }
 
     internal static class Ae2ButtonBarAppearance

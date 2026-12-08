@@ -21,6 +21,7 @@ namespace UnknownInventoryTerminal
         private readonly ButtonVisual?[] _buttons = new ButtonVisual[(int)TerminalButton.Browse + 1];
         private Vector2 _pointer;
         private Ae2TerminalLayout _layout;
+        private bool _browseAvailable;
 
         internal NativeTerminalChrome(Transform parent, Ae2TerminalSkin skin, TerminalControlHint hint)
         {
@@ -75,9 +76,10 @@ namespace UnknownInventoryTerminal
                 events.SetSelectedGameObject(null);
         }
 
-        internal void DrawHeader(Ae2TerminalLayout layout, string status, bool blockInput)
+        internal void DrawHeader(Ae2TerminalLayout layout, string status, bool blockInput, bool browseAvailable = false)
         {
             _layout = layout;
+            _browseAvailable = browseAvailable;
             _pointer = Input.mousePosition;
             _pointer.y = Screen.height - _pointer.y;
             _title.text = TerminalText.Get("terminal.title");
@@ -122,7 +124,7 @@ namespace UnknownInventoryTerminal
                 visual = new ButtonVisual(image, Picture(image.transform, "Icon"), Label(image.transform, "Fallback", TextAlignmentOptions.Center));
             }
             visual.Face.gameObject.SetActive(true);
-            var (x, y) = TerminalButtonInput.Origin(_layout, button);
+            var (x, y) = TerminalButtonInput.Origin(button, _browseAvailable);
             var hit = Area(x, y, Ae2TerminalLayout.ButtonWidth, Ae2TerminalLayout.ButtonHeight);
             var hovered = hit.Contains(_pointer);
             var iconVisible = _skin.ApplyToolbarFace(visual.Face, visual.Icon, hit.position, icon, _layout.Scale,

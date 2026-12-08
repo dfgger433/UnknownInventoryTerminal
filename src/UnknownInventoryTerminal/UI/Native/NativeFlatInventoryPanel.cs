@@ -25,11 +25,23 @@ namespace UnknownInventoryTerminal
             internal int PinColumn = -1;
         }
 
-        private sealed class CraftTile : MonoBehaviour
+        private sealed class CraftTile : MonoBehaviour, IPointerClickHandler
         {
+            internal NativeFlatInventoryPanel Owner = null!;
             internal Image Icon = null!;
             internal TextMeshProUGUI Label = null!;
+            internal string BrowseId = "";
             internal string DisplayName = "";
+            internal string? RecipeName;
+
+            public void OnPointerClick(PointerEventData e)
+            {
+                if (Owner.InteractionInProgress() || string.IsNullOrEmpty(BrowseId)) return;
+                if (e.button is PointerEventData.InputButton.Left or PointerEventData.InputButton.Middle)
+                    NeiBridge.TryOpenOrder(Owner._log, BrowseId);
+                else if (e.button == PointerEventData.InputButton.Right)
+                    NeiBridge.TryLookupRecipe(Owner._log, BrowseId);
+            }
         }
 
         private sealed class TilePointer : MonoBehaviour, IPointerClickHandler
@@ -74,7 +86,7 @@ namespace UnknownInventoryTerminal
         private readonly TerminalPins<Body, Item> _pins = new(Ae2TerminalLayout.Columns);
         private readonly Dictionary<(string Key, TileKind Kind, string? LiquidContents), Tile> _tiles = new();
         private readonly Dictionary<(string Id, bool Liquid), CraftTile> _craftTiles = new();
-        private bool _recipesUnavailable;
+        private bool _recipesUnavailable, _browseAvailable;
         private IReadOnlyList<CraftableEntry> _craftableEntries = Array.Empty<CraftableEntry>();
         private TerminalBrowseMode _browseMode = TerminalBrowseMode.StoredAndCraftable;
         private RectTransform? _pinnedRow;
@@ -189,8 +201,13 @@ namespace UnknownInventoryTerminal
                 _controlHint.Offer(anchor, TerminalText.Format("inventory.pinned.pages", _pins.Page + 1, _pins.PageCount));
             }
             if (target && target!.TryGetComponent<CraftTile>(out var craft) && !InteractionInProgress())
+            {
+                var details = string.IsNullOrWhiteSpace(craft.RecipeName)
+                    ? TerminalText.Get("inventory.craftable")
+                    : craft.RecipeName + "\n" + TerminalText.Get("inventory.craftable");
                 _controlHint.Offer(new Rect(pointer.x, Screen.height - pointer.y, 0, 0),
-                    craft.DisplayName + "\n" + TerminalText.Get("inventory.craftable"));
+                    craft.DisplayName + "\n" + details);
+            }
             // Resolve after chrome so the current hovered drag action takes precedence.
             OfferDragActionHint(pointer);
             if (!_controlHint.Present(_layout.Scale) && !InteractionInProgress() &&
@@ -265,7 +282,7 @@ namespace UnknownInventoryTerminal
         }
 
         internal void SetEntries(IEnumerable<InventoryEntry> entries, IReadOnlyList<CraftableEntry>? craftable,
-            TerminalBrowseMode mode)
+            TerminalBrowseMode mode, bool browseAvailable = false)
         {
             if (_query != SearchApi.Query || _browseMode != mode)
             {
@@ -274,6 +291,7 @@ namespace UnknownInventoryTerminal
                 _scrollRow = 0;
                 _selectionKey = null;
             }
+            _browseAvailable = browseAvailable;
             _browseMode = mode;
             _entries = entries.Where(e => e.NativeItem is Item item && item).ToArray();
             _recipesUnavailable = craftable == null;
@@ -589,7 +607,7 @@ namespace UnknownInventoryTerminal
         private void LayoutButtonBar()
         {
             var scale = _layout.Scale;
-            var buttons = Ae2TerminalLayout.ToolbarButtons + (CanReturnToGroups ? 1 : 0);
+            var buttons = Ae2TerminalLayout.ToolbarButtons + (_browseAvailable ? 1 : 0) + (CanReturnToGroups ? 1 : 0);
             if (_buttonBarButtonCount == buttons && _buttonBarScale == scale) return;
             _buttonBarButtonCount = buttons;
             _buttonBarScale = scale;
@@ -874,7 +892,7 @@ namespace UnknownInventoryTerminal
                 ? InventoryProjection.Build(_entries.Where(e => e.NativeItem is Item item && item && !_pins.Contains(item)),
                     InventoryViewMode.Merged, SearchApi.Matchers, "")
                 : Array.Empty<InventoryRow>();
-            var craftables = BrowseProjection.Craftables(_browseMode, _entries, _craftableEntries, _query);
+            var craftables = BrowseProjection.Craftables(_browseMode, _entries, _craftableEntries);
             var prefab = showStorage ? Resources.Load<GameObject>("ContainerItem") : null;
             if (showStorage && !prefab && !_prefabWarning)
             {
@@ -893,29 +911,42 @@ namespace UnknownInventoryTerminal
             var liveCrafts = new HashSet<(string Id, bool Liquid)>();
             if (selection == null)
             {
-                var tiles = rows.Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
-                    .Concat(craftables.Select(output => (Stored: (InventoryRow?)null, Output: (CraftableEntry?)output)));
-                // Existing storage rows already arrive in name order. Sort the union when it includes recipe previews.
-                if (craftables.Count != 0)
-                    tiles = tiles.OrderBy(tile => tile.Stored?.First.DisplayName ?? tile.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(tile => tile.Stored?.First.TypeId ?? tile.Output!.TypeId, StringComparer.Ordinal)
-                        .ThenBy(tile => tile.Stored?.First.LiquidContentsKey, StringComparer.Ordinal);
-                var ordered = _byAmount
-                    ? (_descending ? tiles.OrderByDescending(tile => tile.Stored?.Count ?? 0) : tiles.OrderBy(tile => tile.Stored?.Count ?? 0))
-                    : (_descending ? tiles.Reverse() : tiles);
-                foreach (var tile in ordered)
+                if (!showStorage)
                 {
-                    if (tile.Output is { } output)
+                    // Preserve NEI's own OrderPatternQuery ordering in craftable-only mode.
+                    foreach (var output in craftables)
                     {
                         var key = (output.TypeId, output.IsLiquid);
                         BindCraftable(key, output, index++);
                         liveCrafts.Add(key);
                     }
-                    else if (prefab && tile.Stored is { } row)
+                }
+                else
+                {
+                    var tiles = rows.Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
+                        .Concat(craftables.Select(output => (Stored: (InventoryRow?)null, Output: (CraftableEntry?)output)));
+                    // Existing storage rows already arrive in name order. Sort the union when it includes craftables.
+                    if (craftables.Count != 0)
+                        tiles = tiles.OrderBy(tile => tile.Stored?.First.DisplayName ?? tile.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(tile => tile.Stored?.First.TypeId ?? tile.Output!.TypeId, StringComparer.Ordinal)
+                            .ThenBy(tile => tile.Stored?.First.LiquidContentsKey, StringComparer.Ordinal);
+                    var ordered = _byAmount
+                        ? (_descending ? tiles.OrderByDescending(tile => tile.Stored?.Count ?? 0) : tiles.OrderBy(tile => tile.Stored?.Count ?? 0))
+                        : (_descending ? tiles.Reverse() : tiles);
+                    foreach (var tile in ordered)
                     {
-                        var key = RowKey(row);
-                        Bind(prefab!, (key.Type, TileKind.Group, key.LiquidContents), (Item)row.First.NativeItem, row.Count > 1 ? key : null,
-                            row.Count, ref index, liveKeys);
+                        if (tile.Output is { } output)
+                        {
+                            var key = (output.TypeId, output.IsLiquid);
+                            BindCraftable(key, output, index++);
+                            liveCrafts.Add(key);
+                        }
+                        else if (prefab && tile.Stored is { } row)
+                        {
+                            var key = RowKey(row);
+                            Bind(prefab!, (key.Type, TileKind.Group, key.LiquidContents), (Item)row.First.NativeItem, row.Count > 1 ? key : null,
+                                row.Count, ref index, liveKeys);
+                        }
                     }
                 }
             }

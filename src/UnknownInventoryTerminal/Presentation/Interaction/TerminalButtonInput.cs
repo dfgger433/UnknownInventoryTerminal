@@ -19,29 +19,30 @@ namespace UnknownInventoryTerminal
             y >= SettingsCloseY && y < SettingsCloseY + Ae2TerminalLayout.ButtonHeight
                 ? TerminalButton.SettingsBack : TerminalButton.None;
 
-        internal static (int X, int Y) Origin(Ae2TerminalLayout layout, TerminalButton button) => button switch
+        internal static (int X, int Y) Origin(TerminalButton button, bool browseAvailable = false) => button switch
         {
             TerminalButton.Close => (Ae2TerminalLayout.CloseX, Ae2TerminalLayout.CloseY),
-            // The right margin below the scrollbar is clear of the equipment grid and drag rail.
-            TerminalButton.Browse => (Ae2TerminalLayout.CloseX, layout.StatusTop + 2),
+            TerminalButton.Browse => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons)),
+            TerminalButton.Return => (Ae2TerminalLayout.ToolbarX,
+                Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons + (browseAvailable ? 1 : 0))),
             _ => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY((int)button - (int)TerminalButton.Sort))
         };
 
         internal static TerminalButton HitTest(Ae2TerminalLayout layout, float screenX, float screenY, bool canReturn,
-            bool browseAvailable = false)
+            bool browseAvailable = false, bool canChangeBrowse = true)
         {
             var x = (screenX - layout.Left) / layout.Scale;
             var y = (screenY - layout.Top) / layout.Scale;
             if (Contains(TerminalButton.Close)) return TerminalButton.Close;
-            if (browseAvailable && Contains(TerminalButton.Browse)) return TerminalButton.Browse;
-            var last = canReturn ? TerminalButton.Return : TerminalButton.Settings;
-            for (var button = TerminalButton.Sort; button <= last; button++)
+            for (var button = TerminalButton.Sort; button <= TerminalButton.Settings; button++)
                 if (Contains(button)) return button;
+            if (browseAvailable && canChangeBrowse && Contains(TerminalButton.Browse)) return TerminalButton.Browse;
+            if (canReturn && Contains(TerminalButton.Return)) return TerminalButton.Return;
             return TerminalButton.None;
 
             bool Contains(TerminalButton button)
             {
-                var (left, top) = Origin(layout, button);
+                var (left, top) = Origin(button, browseAvailable);
                 return x >= left && x < left + Ae2TerminalLayout.ButtonWidth &&
                     y >= top && y < top + Ae2TerminalLayout.ButtonHeight;
             }

@@ -37,16 +37,29 @@ public sealed class TerminalButtonInputTests
     [TestMethod]
     [DataRow((int)TerminalHeight.Small)]
     [DataRow((int)TerminalHeight.Full)]
-    public void BrowseButtonUsesTheRightMarginOnlyWhenAvailable(int height)
+    public void BrowseButtonJoinsTheSettingsToolbarOnlyWhenAvailable(int height)
     {
         var layout = new Ae2TerminalLayout(1920, 1080, (TerminalHeight)height);
-        var (x, y) = TerminalButtonInput.Origin(layout, TerminalButton.Browse);
-        x.Should().BeGreaterThanOrEqualTo(Ae2TerminalLayout.Rail + Ae2TerminalLayout.Inset + Ae2TerminalLayout.GridWidth);
-        y.Should().BeGreaterThan(layout.StatusTop);
-        var screenX = layout.Left + (x + 1) * layout.Scale;
-        var screenY = layout.Top + (y + 1) * layout.Scale;
-        TerminalButtonInput.HitTest(layout, screenX, screenY, canReturn: true).Should().Be(TerminalButton.None);
-        TerminalButtonInput.HitTest(layout, screenX, screenY, canReturn: true, browseAvailable: true).Should().Be(TerminalButton.Browse);
+        var (bx, by) = TerminalButtonInput.Origin(TerminalButton.Browse, browseAvailable: true);
+        bx.Should().Be(Ae2TerminalLayout.ToolbarX);
+        by.Should().Be(Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons));
+
+        var browseX = layout.Left + (bx + 1) * layout.Scale;
+        var browseY = layout.Top + (by + 1) * layout.Scale;
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: false).Should().Be(TerminalButton.None);
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true).Should().Be(TerminalButton.Return);
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true, browseAvailable: true).Should().Be(TerminalButton.Browse);
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true, browseAvailable: true, canChangeBrowse: false)
+            .Should().Be(TerminalButton.None);
+
+        var (rx, ry) = TerminalButtonInput.Origin(TerminalButton.Return, browseAvailable: true);
+        rx.Should().Be(Ae2TerminalLayout.ToolbarX);
+        ry.Should().Be(Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons + 1));
+        var returnX = layout.Left + (rx + 1) * layout.Scale;
+        var returnY = layout.Top + (ry + 1) * layout.Scale;
+        TerminalButtonInput.HitTest(layout, returnX, returnY, canReturn: true, browseAvailable: true).Should().Be(TerminalButton.Return);
+        TerminalButtonInput.HitTest(layout, returnX, returnY, canReturn: true, browseAvailable: true, canChangeBrowse: false)
+            .Should().Be(TerminalButton.Return);
     }
 
     [TestMethod]

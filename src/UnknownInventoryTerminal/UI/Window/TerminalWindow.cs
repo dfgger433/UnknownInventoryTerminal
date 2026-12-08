@@ -14,7 +14,7 @@ namespace UnknownInventoryTerminal
         private readonly Ae2TerminalSkin _skin;
         private readonly Func<IReadOnlyList<InventoryEntry>> _capture;
         private readonly Func<int> _equipmentCount;
-        private readonly Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode> _publishNativeEntries;
+        private readonly Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> _publishNativeEntries;
         private TerminalBrowseMode _browseMode;
         private IReadOnlyList<CraftableEntry>? _craftables;
         private bool _browseAvailable;
@@ -50,7 +50,7 @@ namespace UnknownInventoryTerminal
         internal bool ContainsScreenPoint(Vector2 point) => Visible && ScreenBounds.Contains(point);
 
         internal TerminalWindow(Ae2TerminalSkin skin, Func<IReadOnlyList<InventoryEntry>> capture, Func<int> equipmentCount,
-            Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode> publishNativeEntries,
+            Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> publishNativeEntries,
             Action<Exception> report,
             Action<Rect, Rect, Ae2TerminalLayout, bool, bool> configureNativePanel, Func<bool> canReturn, Action returnToGroups)
         {
@@ -75,7 +75,7 @@ namespace UnknownInventoryTerminal
             _snapshot = Array.Empty<InventoryEntry>();
             _rows = Array.Empty<InventoryRow>();
             _craftables = null;
-            _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode);
+            _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode, _browseAvailable);
             HasSnapshot = false;
         }
 
@@ -103,7 +103,7 @@ namespace UnknownInventoryTerminal
             var topLeft = new Vector2(pointer.x, Screen.height - pointer.y);
             var local = (topLeft - SettingsBounds.position) / _layout.Scale;
             var hit = SettingsOpen ? TerminalButtonInput.SettingsHitTest(local.x, local.y) :
-                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), CanChangeBrowse);
+                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse);
             for (var button = 0; button <= 1; button++)
             {
                 if (Input.GetMouseButtonDown(button) && _buttons.Press(hit, button)) Plugin.ReleaseSearchFocus();
@@ -115,7 +115,10 @@ namespace UnknownInventoryTerminal
                         _sortByAmount = !_sortByAmount;
                         _descending = _sortByAmount;
                         break;
-                    case TerminalButton.Direction: _descending = !_descending; break;
+                    case TerminalButton.Direction:
+                        _descending = !_descending;
+                        if (_browseAvailable && _browseMode != TerminalBrowseMode.Stored) Rebuild();
+                        break;
                     case TerminalButton.Style:
                         SettingsBridge.TerminalHeight = Ae2TerminalLayout.Next(_layout.Style, backwards: button == 1);
                         FitToScreen();
@@ -142,8 +145,6 @@ namespace UnknownInventoryTerminal
             {
                 _browseAvailable = NeiBridge.IsAvailable(Plugin.Log);
                 if (!_browseAvailable) _browseMode = TerminalBrowseMode.StoredAndCraftable;
-                _craftables = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
-                    ? NeiBridge.TryCaptureCraftables(Plugin.Log) : null;
                 _snapshot = _capture();
                 Rebuild();
                 HasSnapshot = true;
@@ -153,7 +154,7 @@ namespace UnknownInventoryTerminal
                 HasSnapshot = false;
                 _snapshot = Array.Empty<InventoryEntry>();
                 _rows = Array.Empty<InventoryRow>();
-                _publishNativeEntries(Array.Empty<InventoryEntry>(), _craftables, _browseMode);
+                _publishNativeEntries(Array.Empty<InventoryEntry>(), _craftables, _browseMode, _browseAvailable);
                 _lastQuery = SearchApi.Query;
                 _status = TerminalText.Get("terminal.unavailable");
                 _report(ex);
@@ -163,14 +164,16 @@ namespace UnknownInventoryTerminal
         private void Rebuild()
         {
             _lastQuery = SearchApi.Query;
+            _craftables = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
+                ? NeiBridge.TryQueryCraftables(Plugin.Log, _lastQuery, _descending) : null;
             _rows = InventoryProjection.Build(_snapshot, InventoryViewMode.Merged, SearchApi.Matchers, _lastQuery);
             ConfigureNativePanel();
             var entries = _rows.SelectMany(row => row.Instances).ToArray();
-            _publishNativeEntries(entries, _craftables, _browseMode);
+            _publishNativeEntries(entries, _craftables, _browseMode, _browseAvailable);
             if (_browseMode == TerminalBrowseMode.Craftable)
             {
                 _status = _craftables == null ? TerminalText.Get("inventory.recipesUnavailable") :
-                    TerminalText.Format("terminal.recipeStatus", BrowseProjection.Craftables(_browseMode, entries, _craftables, _lastQuery).Count);
+                    TerminalText.Format("terminal.recipeStatus", BrowseProjection.Craftables(_browseMode, entries, _craftables).Count);
             }
             else _status = TerminalText.Format("terminal.status", _rows.Sum(row => row.Count), _snapshot.Count, _rows.Count);
         }
@@ -199,7 +202,7 @@ namespace UnknownInventoryTerminal
         internal void DrawInventoryChrome(NativeTerminalChrome chrome)
         {
             if (!Visible || SettingsOpen || CloseRequested) return;
-            chrome.DrawHeader(_layout, _status, BlocksInventoryInput);
+            chrome.DrawHeader(_layout, _status, BlocksInventoryInput, _browseAvailable);
             Draw(TerminalButton.Close, Ae2Image.Close, "terminal.close", "X", hintBelow: true);
             Draw(TerminalButton.Sort, _sortByAmount ? Ae2Image.SortAmount : Ae2Image.SortName,
                 _sortByAmount ? "terminal.sortName" : "terminal.sortQuantity", "#");
@@ -207,13 +210,13 @@ namespace UnknownInventoryTerminal
                 _descending ? "terminal.sortAscending" : "terminal.sortDescending", _descending ? "v" : "^");
             var style = TerminalText.Format("terminal.style.current", TerminalText.Get("terminal.style." + _layout.Style));
             chrome.DrawButton(TerminalButton.Style, _buttons.Focused, _buttons.Pressed, StyleIcon(_layout.Style), style, style);
-            Draw(TerminalButton.Return, Ae2Image.Back, "terminal.button.return", "<", visible: _canReturn());
             var settings = TerminalText.Get("terminal.button.toggle");
             chrome.DrawButton(TerminalButton.Settings, _buttons.Focused, _buttons.Pressed, Ae2Image.Settings, settings, settings);
             var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
-            chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, null, browseHint,
+            chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 visible: _browseAvailable, enabled: CanChangeBrowse);
+            Draw(TerminalButton.Return, Ae2Image.Back, "terminal.button.return", "<", visible: _canReturn());
 
             void Draw(TerminalButton button, Ae2Image icon, string key, string fallback, bool visible = true, bool hintBelow = false) =>
                 chrome.DrawButton(button, _buttons.Focused, _buttons.Pressed, icon, TerminalText.Get(key), fallback, visible, hintBelow,
