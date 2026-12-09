@@ -22,10 +22,10 @@ namespace UnknownInventoryTerminal
         internal static (int X, int Y) Origin(TerminalButton button, bool browseAvailable = false) => button switch
         {
             TerminalButton.Close => (Ae2TerminalLayout.CloseX, Ae2TerminalLayout.CloseY),
-            TerminalButton.Browse => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons)),
-            TerminalButton.Return => (Ae2TerminalLayout.ToolbarX,
-                Ae2TerminalLayout.ToolbarY(Ae2TerminalLayout.ToolbarButtons + (browseAvailable ? 1 : 0))),
-            _ => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY((int)button - (int)TerminalButton.Sort))
+            TerminalButton.Sort => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY(0)),
+            TerminalButton.Browse => (Ae2TerminalLayout.ToolbarX, Ae2TerminalLayout.ToolbarY(1)),
+            _ => (Ae2TerminalLayout.ToolbarX,
+                Ae2TerminalLayout.ToolbarY((int)button - (int)TerminalButton.Sort + (browseAvailable ? 1 : 0)))
         };
 
         internal static TerminalButton HitTest(Ae2TerminalLayout layout, float screenX, float screenY, bool canReturn,

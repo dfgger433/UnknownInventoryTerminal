@@ -206,16 +206,16 @@ namespace UnknownInventoryTerminal
             Draw(TerminalButton.Close, Ae2Image.Close, "terminal.close", "X", hintBelow: true);
             Draw(TerminalButton.Sort, _sortByAmount ? Ae2Image.SortAmount : Ae2Image.SortName,
                 _sortByAmount ? "terminal.sortName" : "terminal.sortQuantity", "#");
+            var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
+            chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
+                ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                visible: _browseAvailable, enabled: CanChangeBrowse);
             Draw(TerminalButton.Direction, _descending ? Ae2Image.SortDescending : Ae2Image.SortAscending,
                 _descending ? "terminal.sortAscending" : "terminal.sortDescending", _descending ? "v" : "^");
             var style = TerminalText.Format("terminal.style.current", TerminalText.Get("terminal.style." + _layout.Style));
             chrome.DrawButton(TerminalButton.Style, _buttons.Focused, _buttons.Pressed, StyleIcon(_layout.Style), style, style);
             var settings = TerminalText.Get("terminal.button.toggle");
             chrome.DrawButton(TerminalButton.Settings, _buttons.Focused, _buttons.Pressed, Ae2Image.Settings, settings, settings);
-            var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
-            chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
-                ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                visible: _browseAvailable, enabled: CanChangeBrowse);
             Draw(TerminalButton.Return, Ae2Image.Back, "terminal.button.return", "<", visible: _canReturn());
 
             void Draw(TerminalButton button, Ae2Image icon, string key, string fallback, bool visible = true, bool hintBelow = false) =>
