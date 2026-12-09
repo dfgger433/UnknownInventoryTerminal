@@ -81,6 +81,22 @@ public sealed class TerminalButtonInputTests
     }
 
     [TestMethod]
+    public void RuleSortingKeepsSortClickableButDisablesDirection()
+    {
+        var layout = new Ae2TerminalLayout(1920, 1080, TerminalHeight.Small);
+        Hit(TerminalButton.Sort).Should().Be(TerminalButton.Sort);
+        Hit(TerminalButton.Direction).Should().Be(TerminalButton.None);
+        Hit(TerminalButton.Style).Should().Be(TerminalButton.Style);
+
+        TerminalButton Hit(TerminalButton button)
+        {
+            var (x, y) = TerminalButtonInput.Origin(button, browseAvailable: true);
+            return TerminalButtonInput.HitTest(layout, layout.Left + x * layout.Scale, layout.Top + y * layout.Scale,
+                canReturn: true, browseAvailable: true, canChangeDirection: false);
+        }
+    }
+
+    [TestMethod]
     public void LeftPressAndReleaseTriggersEachButtonOnceIndependentlyOfFocusAndRepaint()
     {
         var input = new TerminalButtonInput();

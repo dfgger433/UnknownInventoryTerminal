@@ -20,7 +20,10 @@ namespace UnknownInventoryTerminal
         private bool _browseAvailable;
         private bool CanChangeBrowse => _browseAvailable && !BlocksInventoryInput && !Plugin.FluidBlocksInput &&
             PlayerCamera.main && !PlayerCamera.main.dragItem && GamePatches.PendingDragItem(PlayerCamera.main, out _, out _) is null;
-        private readonly Action<Rect, Rect, Ae2TerminalLayout, bool, bool> _configureNativePanel;
+        private bool _rulesAvailable;
+        private bool CanChangeDirection => _sortMode != TerminalSortMode.Rules || _browseMode == TerminalBrowseMode.Craftable;
+        private TerminalSortMode NextSortMode => TerminalSortModes.Next(_sortMode, _rulesAvailable);
+        private readonly Action<Rect, Rect, Ae2TerminalLayout, TerminalSortMode, bool> _configureNativePanel;
         private readonly Action<Exception> _report;
         private readonly Func<bool> _canReturn;
         private readonly Action _returnToGroups;
@@ -30,7 +33,8 @@ namespace UnknownInventoryTerminal
         private Rect _rect;
         private string _lastQuery = "", _status = "";
         private float _nextRefresh;
-        private bool _closeRequested, _sortByAmount, _descending;
+        private bool _closeRequested, _descending;
+        private TerminalSortMode _sortMode;
         private GUIStyle? _titleStyle, _iconStyle, _settingsStyle;
         private int _settingsClosedFrame = -1;
         internal bool SettingsOpen => _buttons.SettingsOpen;
@@ -52,7 +56,7 @@ namespace UnknownInventoryTerminal
         internal TerminalWindow(Ae2TerminalSkin skin, Func<IReadOnlyList<InventoryEntry>> capture, Func<int> equipmentCount,
             Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> publishNativeEntries,
             Action<Exception> report,
-            Action<Rect, Rect, Ae2TerminalLayout, bool, bool> configureNativePanel, Func<bool> canReturn, Action returnToGroups)
+            Action<Rect, Rect, Ae2TerminalLayout, TerminalSortMode, bool> configureNativePanel, Func<bool> canReturn, Action returnToGroups)
         {
             _skin = skin;
             _settingsControls = new Ae2SettingsControls(skin);
@@ -84,6 +88,7 @@ namespace UnknownInventoryTerminal
             if (!Visible) return;
             if (_closeRequested) return;
             FitToScreen();
+            UpdateSortAvailability();
             if (modalOwnsInput)
             {
                 _settingsControls.CancelFieldPress();
@@ -103,7 +108,7 @@ namespace UnknownInventoryTerminal
             var topLeft = new Vector2(pointer.x, Screen.height - pointer.y);
             var local = (topLeft - SettingsBounds.position) / _layout.Scale;
             var hit = SettingsOpen ? TerminalButtonInput.SettingsHitTest(local.x, local.y) :
-                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse);
+                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse, CanChangeDirection);
             for (var button = 0; button <= 1; button++)
             {
                 if (Input.GetMouseButtonDown(button) && _buttons.Press(hit, button)) Plugin.ReleaseSearchFocus();
@@ -112,8 +117,9 @@ namespace UnknownInventoryTerminal
                 {
                     case TerminalButton.Close: _closeRequested = true; break;
                     case TerminalButton.Sort:
-                        _sortByAmount = !_sortByAmount;
-                        _descending = _sortByAmount;
+                        _sortMode = NextSortMode;
+                        _descending = _sortMode == TerminalSortMode.Quantity;
+                        if (HasSnapshot) Rebuild();
                         break;
                     case TerminalButton.Direction:
                         _descending = !_descending;
@@ -138,12 +144,25 @@ namespace UnknownInventoryTerminal
             }
         }
 
+        private void UpdateSortAvailability()
+        {
+            var available = InventoryRuleSorterBridge.IsAvailable(Plugin.Log);
+            if (_rulesAvailable == available) return;
+            _rulesAvailable = available;
+            if (!available && _sortMode == TerminalSortMode.Rules)
+            {
+                _sortMode = TerminalSortMode.Name;
+                _descending = false;
+            }
+        }
+
         private void Refresh()
         {
             _nextRefresh = Time.unscaledTime + 0.5f;
             try
             {
                 _browseAvailable = NeiBridge.IsAvailable(Plugin.Log);
+                UpdateSortAvailability();
                 if (!_browseAvailable) _browseMode = TerminalBrowseMode.StoredAndCraftable;
                 _snapshot = _capture();
                 Rebuild();
@@ -190,7 +209,7 @@ namespace UnknownInventoryTerminal
         private void ConfigureNativePanel() => _configureNativePanel(new Rect(_rect.x, _layout.Top, _layout.Width, _layout.Height),
             new Rect(_rect.x + _layout.BoardLeft, _layout.Top + Ae2TerminalLayout.Header * _layout.Scale,
                 Ae2TerminalLayout.BoardWidth * _layout.Scale, _layout.PanelHeight),
-            _layout, _sortByAmount, _descending);
+            _layout, _sortMode, _descending);
 
         internal void DrawSettings()
         {
@@ -204,23 +223,35 @@ namespace UnknownInventoryTerminal
             if (!Visible || SettingsOpen || CloseRequested) return;
             chrome.DrawHeader(_layout, _status, BlocksInventoryInput, _browseAvailable);
             Draw(TerminalButton.Close, Ae2Image.Close, "terminal.close", "X", hintBelow: true);
-            Draw(TerminalButton.Sort, _sortByAmount ? Ae2Image.SortAmount : Ae2Image.SortName,
-                _sortByAmount ? "terminal.sortName" : "terminal.sortQuantity", "#");
+            var (sortIcon, sortFallback) = _sortMode switch
+            {
+                TerminalSortMode.Quantity => (Ae2Image.SortAmount, "#"),
+                TerminalSortMode.Rules => (Ae2Image.SortRules, "R"),
+                _ => (Ae2Image.SortName, "#")
+            };
+            var nextSortKey = NextSortMode switch
+            {
+                TerminalSortMode.Quantity => "terminal.sortQuantity",
+                TerminalSortMode.Rules => "terminal.sortRules",
+                _ => "terminal.sortName"
+            };
+            Draw(TerminalButton.Sort, sortIcon, nextSortKey, sortFallback);
             var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
             chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 visible: _browseAvailable, enabled: CanChangeBrowse);
             Draw(TerminalButton.Direction, _descending ? Ae2Image.SortDescending : Ae2Image.SortAscending,
-                _descending ? "terminal.sortAscending" : "terminal.sortDescending", _descending ? "v" : "^");
+                !CanChangeDirection ? "terminal.sortRules.direction" : _descending ? "terminal.sortAscending" : "terminal.sortDescending",
+                _descending ? "v" : "^", enabled: CanChangeDirection);
             var style = TerminalText.Format("terminal.style.current", TerminalText.Get("terminal.style." + _layout.Style));
             chrome.DrawButton(TerminalButton.Style, _buttons.Focused, _buttons.Pressed, StyleIcon(_layout.Style), style, style);
             var settings = TerminalText.Get("terminal.button.toggle");
             chrome.DrawButton(TerminalButton.Settings, _buttons.Focused, _buttons.Pressed, Ae2Image.Settings, settings, settings);
             Draw(TerminalButton.Return, Ae2Image.Back, "terminal.button.return", "<", visible: _canReturn());
 
-            void Draw(TerminalButton button, Ae2Image icon, string key, string fallback, bool visible = true, bool hintBelow = false) =>
-                chrome.DrawButton(button, _buttons.Focused, _buttons.Pressed, icon, TerminalText.Get(key), fallback, visible, hintBelow,
-                    enabled: visible);
+            void Draw(TerminalButton button, Ae2Image icon, string key, string fallback,
+                bool visible = true, bool hintBelow = false, bool enabled = true) =>
+                chrome.DrawButton(button, _buttons.Focused, _buttons.Pressed, icon, TerminalText.Get(key), fallback, visible, hintBelow, enabled);
         }
 
         private Rect SettingsBounds

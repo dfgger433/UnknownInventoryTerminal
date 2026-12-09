@@ -24,6 +24,8 @@
   "terminal.settings.placement": "Drop: {0}",
   "terminal.sortName": "Sort by name",
   "terminal.sortQuantity": "Sort by quantity",
+  "terminal.sortRules": "Sort by Inventory Rule Sorter rules",
+  "terminal.sortRules.direction": "Sort direction follows the active Inventory Rule Sorter rules.",
   "terminal.sortAscending": "Sort ascending",
   "terminal.sortDescending": "Sort descending",
   "terminal.style": "Terminal Style",

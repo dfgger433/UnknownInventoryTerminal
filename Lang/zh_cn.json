@@ -24,6 +24,8 @@
   "terminal.settings.placement": "放置：{0}",
   "terminal.sortName": "按名称排序",
   "terminal.sortQuantity": "按数量排序",
+  "terminal.sortRules": "按 Inventory Rule Sorter 规则排序",
+  "terminal.sortRules.direction": "排序方向由 Inventory Rule Sorter 的当前规则决定。",
   "terminal.sortAscending": "升序排列",
   "terminal.sortDescending": "降序排列",
   "terminal.style": "终端风格",

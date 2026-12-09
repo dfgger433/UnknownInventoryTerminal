@@ -139,7 +139,8 @@ namespace UnknownInventoryTerminal
         private readonly List<Image> _boardParts = new List<Image>();
         private Image[] _toolbarParts = null!;
         private RectTransform? _buttonBar;
-        private bool _visible, _dirty = true, _prefabWarning, _byAmount, _descending, _thumbEnabled;
+        private bool _visible, _dirty = true, _prefabWarning, _descending, _thumbEnabled;
+        private TerminalSortMode _sortMode;
         private int _scrollRow, _buttonBarButtonCount, _buttonBarScale;
         private string _query = "";
 
@@ -301,13 +302,13 @@ namespace UnknownInventoryTerminal
         }
 
         // Bounds use IMGUI's top-left pixel coordinates; the overlay canvas uses bottom-left coordinates.
-        internal void SetLayout(Rect windowBounds, Rect bounds, Ae2TerminalLayout layout, bool byAmount, bool descending)
+        internal void SetLayout(Rect windowBounds, Rect bounds, Ae2TerminalLayout layout, TerminalSortMode sortMode, bool descending)
         {
             var geometryChanged = _layout.Scale != layout.Scale || _layout.Rows != layout.Rows;
-            var orderChanged = _byAmount != byAmount || _descending != descending;
+            var orderChanged = _sortMode != sortMode || _descending != descending;
             _layout = layout;
             FluidDialog?.SetScale(layout.Scale);
-            _byAmount = byAmount;
+            _sortMode = sortMode;
             _descending = descending;
             if (orderChanged) { _scrollRow = 0; _dirty = true; }
             var moved = _bounds != bounds;
@@ -923,17 +924,21 @@ namespace UnknownInventoryTerminal
                 }
                 else
                 {
-                    var tiles = rows.Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
+                    var ruleRows = _sortMode == TerminalSortMode.Rules ? InventoryRuleSorterBridge.TrySort(_log, rows) : null;
+                    var tiles = (ruleRows ?? rows).Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
                         .Concat(craftables.Select(output => (Stored: (InventoryRow?)null, Output: (CraftableEntry?)output)));
-                    // Existing storage rows already arrive in name order. Sort the union when it includes craftables.
-                    if (craftables.Count != 0)
-                        tiles = tiles.OrderBy(tile => tile.Stored?.First.DisplayName ?? tile.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
-                            .ThenBy(tile => tile.Stored?.First.TypeId ?? tile.Output!.TypeId, StringComparer.Ordinal)
-                            .ThenBy(tile => tile.Stored?.First.LiquidContentsKey, StringComparer.Ordinal);
-                    var ordered = _byAmount
-                        ? (_descending ? tiles.OrderByDescending(tile => tile.Stored?.Count ?? 0) : tiles.OrderBy(tile => tile.Stored?.Count ?? 0))
-                        : (_descending ? tiles.Reverse() : tiles);
-                    foreach (var tile in ordered)
+                    // Rule sorting uses live storage metadata. NEI recipe outputs follow in NEI order.
+                    if (ruleRows == null)
+                    {
+                        if (craftables.Count != 0)
+                            tiles = tiles.OrderBy(tile => tile.Stored?.First.DisplayName ?? tile.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
+                                .ThenBy(tile => tile.Stored?.First.TypeId ?? tile.Output!.TypeId, StringComparer.Ordinal)
+                                .ThenBy(tile => tile.Stored?.First.LiquidContentsKey, StringComparer.Ordinal);
+                        if (_sortMode == TerminalSortMode.Quantity)
+                            tiles = _descending ? tiles.OrderByDescending(tile => tile.Stored?.Count ?? 0) : tiles.OrderBy(tile => tile.Stored?.Count ?? 0);
+                        else if (_sortMode == TerminalSortMode.Name && _descending) tiles = tiles.Reverse();
+                    }
+                    foreach (var tile in tiles)
                     {
                         if (tile.Output is { } output)
                         {

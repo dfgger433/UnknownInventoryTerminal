@@ -29,13 +29,13 @@ namespace UnknownInventoryTerminal
         };
 
         internal static TerminalButton HitTest(Ae2TerminalLayout layout, float screenX, float screenY, bool canReturn,
-            bool browseAvailable = false, bool canChangeBrowse = true)
+            bool browseAvailable = false, bool canChangeBrowse = true, bool canChangeDirection = true)
         {
             var x = (screenX - layout.Left) / layout.Scale;
             var y = (screenY - layout.Top) / layout.Scale;
             if (Contains(TerminalButton.Close)) return TerminalButton.Close;
             for (var button = TerminalButton.Sort; button <= TerminalButton.Settings; button++)
-                if (Contains(button)) return button;
+                if ((button != TerminalButton.Direction || canChangeDirection) && Contains(button)) return button;
             if (browseAvailable && canChangeBrowse && Contains(TerminalButton.Browse)) return TerminalButton.Browse;
             if (canReturn && Contains(TerminalButton.Return)) return TerminalButton.Return;
             return TerminalButton.None;

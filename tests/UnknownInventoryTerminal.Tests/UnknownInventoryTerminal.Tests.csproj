@@ -22,6 +22,8 @@
     <Content Include="..\..\resourcepacks\**\*.json;..\..\resourcepacks\**\*.png" Link="resourcepacks\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Layout\Ae2TerminalLayout.cs" Link="Ae2TerminalLayout.cs" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Interaction\TerminalButtonInput.cs" Link="TerminalButtonInput.cs" />
+    <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Interaction\TerminalSortMode.cs" Link="TerminalSortMode.cs" />
+    <Compile Include="..\..\src\UnknownInventoryTerminal\Integration\Optional\InventoryRuleSorterBridge.cs" Link="InventoryRuleSorterBridge.cs" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Interaction\BrowseProjection.cs" Link="BrowseProjection.cs" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Interaction\BackpackButtonPress.cs" Link="BackpackButtonPress.cs" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Interaction\TerminalDragGesture.cs" Link="TerminalDragGesture.cs" />
