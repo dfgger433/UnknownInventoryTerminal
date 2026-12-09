@@ -223,19 +223,8 @@ namespace UnknownInventoryTerminal
             if (!Visible || SettingsOpen || CloseRequested) return;
             chrome.DrawHeader(_layout, _status, BlocksInventoryInput, _browseAvailable);
             Draw(TerminalButton.Close, Ae2Image.Close, "terminal.close", "X", hintBelow: true);
-            var (sortIcon, sortFallback) = _sortMode switch
-            {
-                TerminalSortMode.Quantity => (Ae2Image.SortAmount, "#"),
-                TerminalSortMode.Rules => (Ae2Image.SortRules, "R"),
-                _ => (Ae2Image.SortName, "#")
-            };
-            var nextSortKey = NextSortMode switch
-            {
-                TerminalSortMode.Quantity => "terminal.sortQuantity",
-                TerminalSortMode.Rules => "terminal.sortRules",
-                _ => "terminal.sortName"
-            };
-            Draw(TerminalButton.Sort, sortIcon, nextSortKey, sortFallback);
+            var sort = TerminalSortModes.Appearance(_sortMode);
+            Draw(TerminalButton.Sort, sort.Icon, sort.HintKey, sort.Fallback);
             var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
             chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),

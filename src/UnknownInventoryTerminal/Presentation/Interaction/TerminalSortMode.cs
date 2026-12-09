@@ -6,6 +6,13 @@ namespace UnknownInventoryTerminal
 
     internal static class TerminalSortModes
     {
+        internal static (Ae2Image Icon, string HintKey, string Fallback) Appearance(TerminalSortMode mode) => mode switch
+        {
+            TerminalSortMode.Quantity => (Ae2Image.SortAmount, "terminal.sortQuantity", "#"),
+            TerminalSortMode.Rules => (Ae2Image.SortRules, "terminal.sortRules", "R"),
+            _ => (Ae2Image.SortName, "terminal.sortName", "A")
+        };
+
         internal static TerminalSortMode Next(TerminalSortMode current, bool rulesAvailable) => current switch
         {
             TerminalSortMode.Name => TerminalSortMode.Quantity,
