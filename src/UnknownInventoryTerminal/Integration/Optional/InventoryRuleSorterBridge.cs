@@ -62,6 +62,9 @@ namespace UnknownInventoryTerminal
             private readonly MethodInfo _describe, _sort;
             private readonly ConstructorInfo _metadataConstructor;
             private readonly PropertyInfo?[] _metadataProperties;
+            private readonly MethodInfo? _withRuntimeState, _withCraftingRoles, _withLiquidQualities;
+            private readonly PropertyInfo[] _runtimeProperties;
+            private readonly PropertyInfo? _craftingRoles, _liquidQualities;
 
             internal Binding(Assembly assembly)
             {
@@ -71,8 +74,18 @@ namespace UnknownInventoryTerminal
                 _sort = Require(Find("InventorySortApi"), "Sort", typeof(IReadOnlyList<>).MakeGenericType(_itemInfoType),
                     typeof(IEnumerable<>).MakeGenericType(_itemInfoType), profile);
 
-                // Copy the provider's metadata, including any runtime fields supported by its version,
-                // and replace Count with the number of visible instances in this terminal group.
+                // These copy methods were added across sorter versions. The constructor only covers definition metadata.
+                _withRuntimeState = CopyMethod("WithRuntimeState", typeof(int?), typeof(int?), typeof(string),
+                    typeof(double?), typeof(double?), typeof(string), typeof(double?), typeof(double?),
+                    typeof(IEnumerable<KeyValuePair<string, double>>));
+                _runtimeProperties = _withRuntimeState?.GetParameters().Select(p =>
+                    _itemInfoType.GetProperty(p.Name!, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)
+                    ?? throw new MissingMemberException(_itemInfoType.FullName, p.Name)).ToArray() ?? Array.Empty<PropertyInfo>();
+                _craftingRoles = _itemInfoType.GetProperty("CraftingRoles");
+                if (_craftingRoles != null) _withCraftingRoles = CopyMethod("WithCraftingRoles", _craftingRoles.PropertyType);
+                _liquidQualities = _itemInfoType.GetProperty("LiquidQualities");
+                _withLiquidQualities = CopyMethod("WithLiquidQualities", typeof(Func<string, IEnumerable<string>>));
+
                 foreach (var constructor in _itemInfoType.GetConstructors().OrderByDescending(c => c.GetParameters().Length))
                 {
                     var parameters = constructor.GetParameters();
@@ -88,20 +101,20 @@ namespace UnknownInventoryTerminal
                 throw new MissingMethodException(_itemInfoType.FullName, "ItemInfo constructor with group count");
 
                 Type Find(string name) => assembly.GetType("InventoryRuleSorter." + name, throwOnError: true)!;
+                MethodInfo? CopyMethod(string name, params Type[] parameters) => _itemInfoType.GetMethod(name,
+                    BindingFlags.Public | BindingFlags.Instance, null, parameters, null) is { } method &&
+                    method.ReturnType == _itemInfoType ? method : null;
             }
 
             internal IReadOnlyList<InventoryRow> Sort(IReadOnlyList<InventoryRow> rows)
             {
                 var metadata = Array.CreateInstance(_itemInfoType, rows.Count);
                 var rowByMetadata = new Dictionary<object, InventoryRow>(rows.Count);
-                var arguments = new object?[_metadataProperties.Length];
                 for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
-                    var source = _describe.Invoke(null, new[] { row.First.NativeItem });
-                    for (var j = 0; j < arguments.Length; j++)
-                        arguments[j] = _metadataProperties[j] is { } property ? property.GetValue(source) : row.Count;
-                    var projected = _metadataConstructor.Invoke(arguments);
+                    var source = _describe.Invoke(null, new[] { row.First.NativeItem })!;
+                    var projected = WithGroupCount(source, row.Count);
                     metadata.SetValue(projected, i);
                     rowByMetadata.Add(projected, row);
                 }
@@ -118,6 +131,35 @@ namespace UnknownInventoryTerminal
                 }
                 if (rowByMetadata.Count != 0) throw new InvalidOperationException("Inventory Rule Sorter omitted groups.");
                 return result;
+            }
+
+            private object WithGroupCount(object source, int count)
+            {
+                var arguments = new object?[_metadataProperties.Length];
+                for (var i = 0; i < arguments.Length; i++)
+                    arguments[i] = _metadataProperties[i] is { } property ? property.GetValue(source) : count;
+                var metadata = _metadataConstructor.Invoke(arguments);
+
+                if (_withRuntimeState != null)
+                {
+                    var state = new object?[_runtimeProperties.Length];
+                    for (var i = 0; i < state.Length; i++)
+                    {
+                        var value = _runtimeProperties[i].GetValue(source);
+                        // An empty contents argument makes the sorter infer zero volume, even for non-containers.
+                        state[i] = value is IReadOnlyDictionary<string, double> { Count: 0 } ? null : value;
+                    }
+                    metadata = _withRuntimeState.Invoke(metadata, state)!;
+                }
+                if (_withCraftingRoles != null && _craftingRoles!.GetValue(source) is { } roles)
+                    metadata = _withCraftingRoles.Invoke(metadata, new[] { roles })!;
+                if (_withLiquidQualities != null && _liquidQualities?.GetValue(source) is IReadOnlyList<string> { Count: > 0 } qualities)
+                {
+                    // The catalog has already resolved the union of qualities for this exact mixture.
+                    Func<string, IEnumerable<string>> resolve = _ => qualities;
+                    metadata = _withLiquidQualities.Invoke(metadata, new object[] { resolve })!;
+                }
+                return metadata;
             }
 
             private static bool IsCount(ParameterInfo parameter) => parameter.Name == "count" && parameter.ParameterType == typeof(int?);
