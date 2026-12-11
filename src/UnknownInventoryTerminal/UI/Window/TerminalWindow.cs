@@ -117,8 +117,8 @@ namespace UnknownInventoryTerminal
                 {
                     case TerminalButton.Close: _closeRequested = true; break;
                     case TerminalButton.Sort:
-                        _sortMode = NextSortMode;
-                        _descending = _sortMode == TerminalSortMode.Quantity;
+                        SettingsBridge.SortMode = NextSortMode;
+                        ApplySortMode();
                         if (HasSnapshot) Rebuild();
                         break;
                     case TerminalButton.Direction:
@@ -146,14 +146,16 @@ namespace UnknownInventoryTerminal
 
         private void UpdateSortAvailability()
         {
-            var available = InventoryRuleSorterBridge.IsAvailable(Plugin.Log);
-            if (_rulesAvailable == available) return;
-            _rulesAvailable = available;
-            if (!available && _sortMode == TerminalSortMode.Rules)
-            {
-                _sortMode = TerminalSortMode.Name;
-                _descending = false;
-            }
+            _rulesAvailable = InventoryRuleSorterBridge.IsAvailable(Plugin.Log);
+            ApplySortMode();
+        }
+
+        private void ApplySortMode()
+        {
+            var mode = TerminalSortModes.Resolve(SettingsBridge.SortMode, _rulesAvailable);
+            if (_sortMode == mode) return;
+            _sortMode = mode;
+            _descending = mode == TerminalSortMode.Quantity;
         }
 
         private void Refresh()

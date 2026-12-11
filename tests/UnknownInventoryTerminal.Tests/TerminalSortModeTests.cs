@@ -29,6 +29,17 @@ public sealed class TerminalSortModeTests
     }
 
     [TestMethod]
+    [DataRow((int)TerminalSortMode.Name, false, (int)TerminalSortMode.Name)]
+    [DataRow((int)TerminalSortMode.Quantity, false, (int)TerminalSortMode.Quantity)]
+    [DataRow((int)TerminalSortMode.Rules, true, (int)TerminalSortMode.Rules)]
+    [DataRow((int)TerminalSortMode.Rules, false, (int)TerminalSortMode.Name)]
+    [DataRow(999, true, (int)TerminalSortMode.Name)]
+    public void ResolvesSavedModeAgainstCurrentAvailability(int saved, bool rulesAvailable, int expected)
+    {
+        TerminalSortModes.Resolve((TerminalSortMode)saved, rulesAvailable).Should().Be((TerminalSortMode)expected);
+    }
+
+    [TestMethod]
     public void CyclesThroughRulesOnlyWhenTheProviderIsAvailable()
     {
         TerminalSortModes.Next(TerminalSortMode.Name, rulesAvailable: false).Should().Be(TerminalSortMode.Quantity);

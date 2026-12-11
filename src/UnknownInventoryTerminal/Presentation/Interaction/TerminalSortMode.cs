@@ -13,6 +13,13 @@ namespace UnknownInventoryTerminal
             _ => (Ae2Image.SortName, "terminal.sortName", "A")
         };
 
+        internal static TerminalSortMode Resolve(TerminalSortMode preferred, bool rulesAvailable) => preferred switch
+        {
+            TerminalSortMode.Quantity => TerminalSortMode.Quantity,
+            TerminalSortMode.Rules when rulesAvailable => TerminalSortMode.Rules,
+            _ => TerminalSortMode.Name
+        };
+
         internal static TerminalSortMode Next(TerminalSortMode current, bool rulesAvailable) => current switch
         {
             TerminalSortMode.Name => TerminalSortMode.Quantity,

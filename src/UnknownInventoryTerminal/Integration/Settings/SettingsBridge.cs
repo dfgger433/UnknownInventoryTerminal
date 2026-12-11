@@ -43,6 +43,13 @@ namespace UnknownInventoryTerminal
             set { if (_terminalHeight != null) _terminalHeight.Value = value; }
         }
 
+        private static ConfigEntry<TerminalSortMode> _sortMode = null!;
+        internal static TerminalSortMode SortMode
+        {
+            get => _sortMode.Value;
+            set => _sortMode.Value = value;
+        }
+
         private static ConfigEntry<bool> _keepDraggingAfterUse = null!;
         internal static bool KeepDraggingAfterUse
         {
@@ -83,6 +90,8 @@ namespace UnknownInventoryTerminal
             _terminalHeight = config.Bind(ConfigSection, "TerminalStyle", TerminalHeight.Small,
                 "Storage height: Small, Medium, Tall or Full share of the rows that fit on the screen (never below 3 rows). " +
                 "The terminal-style button in the left toolbar cycles it.");
+            _sortMode = config.Bind(ConfigSection, "SortMode", TerminalSortMode.Name,
+                "Preferred terminal sort mode: Name, Quantity or Rules. Rules requires Inventory Rule Sorter.");
             _keepDraggingAfterUse = config.Bind(ConfigSection, KeepDraggingAfterUseSetting, true,
                 "Keep the same item ready after one Use or Drain click, or continue dragging while the non-mouse drag key is held.");
         }
