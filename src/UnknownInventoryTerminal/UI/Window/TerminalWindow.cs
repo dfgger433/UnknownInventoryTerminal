@@ -21,7 +21,6 @@ namespace UnknownInventoryTerminal
         private bool CanChangeBrowse => _browseAvailable && !BlocksInventoryInput && !Plugin.FluidBlocksInput &&
             PlayerCamera.main && !PlayerCamera.main.dragItem && GamePatches.PendingDragItem(PlayerCamera.main, out _, out _) is null;
         private bool _rulesAvailable;
-        private bool CanChangeDirection => _sortMode != TerminalSortMode.Rules || _browseMode == TerminalBrowseMode.Craftable;
         private TerminalSortMode NextSortMode => TerminalSortModes.Next(_sortMode, _rulesAvailable);
         private readonly Action<Rect, Rect, Ae2TerminalLayout, TerminalSortMode, bool> _configureNativePanel;
         private readonly Action<Exception> _report;
@@ -108,7 +107,7 @@ namespace UnknownInventoryTerminal
             var topLeft = new Vector2(pointer.x, Screen.height - pointer.y);
             var local = (topLeft - SettingsBounds.position) / _layout.Scale;
             var hit = SettingsOpen ? TerminalButtonInput.SettingsHitTest(local.x, local.y) :
-                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse, CanChangeDirection);
+                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse);
             for (var button = 0; button <= 1; button++)
             {
                 if (Input.GetMouseButtonDown(button) && _buttons.Press(hit, button)) Plugin.ReleaseSearchFocus();
@@ -123,6 +122,7 @@ namespace UnknownInventoryTerminal
                         break;
                     case TerminalButton.Direction:
                         _descending = !_descending;
+                        if (_sortMode == TerminalSortMode.Rules) SettingsBridge.RulesDescending = _descending;
                         if (_browseAvailable && _browseMode != TerminalBrowseMode.Stored) Rebuild();
                         break;
                     case TerminalButton.Style:
@@ -155,7 +155,7 @@ namespace UnknownInventoryTerminal
             var mode = TerminalSortModes.Resolve(SettingsBridge.SortMode, _rulesAvailable);
             if (_sortMode == mode) return;
             _sortMode = mode;
-            _descending = mode == TerminalSortMode.Quantity;
+            _descending = mode == TerminalSortMode.Quantity || (mode == TerminalSortMode.Rules && SettingsBridge.RulesDescending);
         }
 
         private void Refresh()
@@ -185,8 +185,9 @@ namespace UnknownInventoryTerminal
         private void Rebuild()
         {
             _lastQuery = SearchApi.Query;
+            var recipesDescending = _descending && (_sortMode != TerminalSortMode.Rules || _browseMode == TerminalBrowseMode.Craftable);
             _craftables = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
-                ? NeiBridge.TryQueryCraftables(Plugin.Log, _lastQuery, _descending) : null;
+                ? NeiBridge.TryQueryCraftables(Plugin.Log, _lastQuery, recipesDescending) : null;
             _rows = InventoryProjection.Build(_snapshot, InventoryViewMode.Merged, SearchApi.Matchers, _lastQuery);
             ConfigureNativePanel();
             var entries = _rows.SelectMany(row => row.Instances).ToArray();
@@ -231,9 +232,11 @@ namespace UnknownInventoryTerminal
             chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 visible: _browseAvailable, enabled: CanChangeBrowse);
+            var directionHint = _sortMode == TerminalSortMode.Rules && _browseMode != TerminalBrowseMode.Craftable
+                ? (_descending ? "terminal.sortRules.forward" : "terminal.sortRules.reverse")
+                : (_descending ? "terminal.sortAscending" : "terminal.sortDescending");
             Draw(TerminalButton.Direction, _descending ? Ae2Image.SortDescending : Ae2Image.SortAscending,
-                !CanChangeDirection ? "terminal.sortRules.direction" : _descending ? "terminal.sortAscending" : "terminal.sortDescending",
-                _descending ? "v" : "^", enabled: CanChangeDirection);
+                directionHint, _descending ? "v" : "^");
             var style = TerminalText.Format("terminal.style.current", TerminalText.Get("terminal.style." + _layout.Style));
             chrome.DrawButton(TerminalButton.Style, _buttons.Focused, _buttons.Pressed, StyleIcon(_layout.Style), style, style);
             var settings = TerminalText.Get("terminal.button.toggle");

@@ -924,7 +924,7 @@ namespace UnknownInventoryTerminal
                 }
                 else
                 {
-                    var ruleRows = _sortMode == TerminalSortMode.Rules ? InventoryRuleSorterBridge.TrySort(_log, rows) : null;
+                    var ruleRows = _sortMode == TerminalSortMode.Rules ? InventoryRuleSorterBridge.TrySort(_log, rows, _descending) : null;
                     var tiles = (ruleRows ?? rows).Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
                         .Concat(craftables.Select(output => (Stored: (InventoryRow?)null, Output: (CraftableEntry?)output)));
                     // Rule sorting uses live storage metadata. NEI recipe outputs follow in NEI order.

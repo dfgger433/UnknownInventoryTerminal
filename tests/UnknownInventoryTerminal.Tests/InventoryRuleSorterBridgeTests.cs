@@ -41,13 +41,15 @@ namespace UnknownInventoryTerminal.Tests
 
             InventorySortApi.CurrentRule = items => items.OrderByDescending(item => item.Count);
             InventoryRuleSorterBridge.TrySort(log, rows).Should().Equal(rows[1], rows[0]);
+            InventoryRuleSorterBridge.TrySort(log, rows, descending: true).Should().Equal(rows[0], rows[1]);
             InventorySortApi.CurrentRule = items => items.OrderBy(item => item.Category, StringComparer.Ordinal);
             InventoryRuleSorterBridge.TrySort(log, rows).Should().Equal(rows[0], rows[1]);
+            InventoryRuleSorterBridge.TrySort(log, rows, descending: true).Should().Equal(rows[1], rows[0]);
             rows[1].Instances.Select(entry => entry.InstanceKey).Should().Equal("b", "c");
 
             provider.isActiveAndEnabled = false;
             InventoryRuleSorterBridge.IsAvailable(log).Should().BeFalse();
-            InventoryRuleSorterBridge.TrySort(log, rows).Should().BeNull();
+            InventoryRuleSorterBridge.TrySort(log, rows, descending: true).Should().BeNull();
         }
 
         [TestMethod]

@@ -50,6 +50,13 @@ namespace UnknownInventoryTerminal
             set => _sortMode.Value = value;
         }
 
+        private static ConfigEntry<bool> _rulesDescending = null!;
+        internal static bool RulesDescending
+        {
+            get => _rulesDescending.Value;
+            set => _rulesDescending.Value = value;
+        }
+
         private static ConfigEntry<bool> _keepDraggingAfterUse = null!;
         internal static bool KeepDraggingAfterUse
         {
@@ -92,6 +99,8 @@ namespace UnknownInventoryTerminal
                 "The terminal-style button in the left toolbar cycles it.");
             _sortMode = config.Bind(ConfigSection, "SortMode", TerminalSortMode.Name,
                 "Preferred terminal sort mode: Name, Quantity or Rules. Rules requires Inventory Rule Sorter.");
+            _rulesDescending = config.Bind(ConfigSection, "RulesDescending", false,
+                "Reverse the order returned by Inventory Rule Sorter in the terminal.");
             _keepDraggingAfterUse = config.Bind(ConfigSection, KeepDraggingAfterUseSetting, true,
                 "Keep the same item ready after one Use or Drain click, or continue dragging while the non-mouse drag key is held.");
         }

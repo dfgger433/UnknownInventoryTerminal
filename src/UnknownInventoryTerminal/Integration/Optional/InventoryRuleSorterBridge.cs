@@ -21,12 +21,12 @@ namespace UnknownInventoryTerminal
         // Resolve after BepInEx has loaded the plugins, avoiding a dependency cycle with NEI.
         internal static bool IsAvailable(ManualLogSource log) => Resolve(log) != null;
 
-        internal static IReadOnlyList<InventoryRow>? TrySort(ManualLogSource log, IReadOnlyList<InventoryRow> rows)
+        internal static IReadOnlyList<InventoryRow>? TrySort(ManualLogSource log, IReadOnlyList<InventoryRow> rows, bool descending = false)
         {
             var binding = Resolve(log);
             if (binding == null) return null;
             if (rows.Count < 2) return rows;
-            try { return binding.Sort(rows); }
+            try { return binding.Sort(rows, descending); }
             catch (Exception ex)
             {
                 Disable(log, ex);
@@ -106,7 +106,7 @@ namespace UnknownInventoryTerminal
                     method.ReturnType == _itemInfoType ? method : null;
             }
 
-            internal IReadOnlyList<InventoryRow> Sort(IReadOnlyList<InventoryRow> rows)
+            internal IReadOnlyList<InventoryRow> Sort(IReadOnlyList<InventoryRow> rows, bool descending)
             {
                 var metadata = Array.CreateInstance(_itemInfoType, rows.Count);
                 var rowByMetadata = new Dictionary<object, InventoryRow>(rows.Count);
@@ -130,6 +130,7 @@ namespace UnknownInventoryTerminal
                     rowByMetadata.Remove(item);
                 }
                 if (rowByMetadata.Count != 0) throw new InvalidOperationException("Inventory Rule Sorter omitted groups.");
+                if (descending) result.Reverse();
                 return result;
             }
 
