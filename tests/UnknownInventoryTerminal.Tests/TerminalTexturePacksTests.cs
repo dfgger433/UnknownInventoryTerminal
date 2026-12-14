@@ -51,6 +51,24 @@ public sealed class TerminalTexturePacksTests
     }
 
     [TestMethod]
+    public void BundledDisabledButtonPrefersAe2AndCanFallBackToModernity()
+    {
+        var standard = TerminalTexturePacks.Discover(TerminalAssets.PacksUnder(AppContext.BaseDirectory))[0];
+        var style = Ae2ScreenStyle.Parse(File.ReadAllText(TerminalAssets.ScreenPath(standard.Root)));
+        const Ae2Image image = Ae2Image.ButtonDisabled;
+        var candidates = TerminalTexturePacks.Candidates(image, standard, standard, null, style).ToArray();
+        candidates.Select(c => c.Region.Texture).Should().Equal(
+            "gui/terminal/ae2_states.png", "gui/terminal/modernity_gtnh_states.png");
+        candidates.First(c => IsUsablePng(c.Region, TerminalAssets.TexturePath(c.Pack.Root, c.Region.Texture), image))
+            .Should().Be(candidates[0]);
+        // An original, unextended AE2 atlas has no adapted disabled frame at y=256.
+        candidates.First(c => c.Region.Texture == candidates[0].Region.Texture
+            ? TerminalTexturePacks.IsUsableRegion(image, c.Region, 256, 256)
+            : IsUsablePng(c.Region, TerminalAssets.TexturePath(c.Pack.Root, c.Region.Texture), image))
+            .Should().Be(candidates[1]);
+    }
+
+    [TestMethod]
     public void SparseOverlayUsesOwnCropButFallsBackToTheDefaultCropAndPack()
     {
         var standard = new TerminalTexturePack("default", "default", "Default");

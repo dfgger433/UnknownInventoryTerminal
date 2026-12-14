@@ -1,5 +1,10 @@
 {
   "images": {
+    "button": { "texture": "unknowninventoryterminal:textures/gui/terminal/terminal_controls.png", "srcRect": [145, 65, 18, 20] },
+    "buttonFocus": { "texture": "unknowninventoryterminal:textures/gui/terminal/terminal_controls.png", "srcRect": [163, 65, 18, 20] },
+    "buttonHover": { "texture": "unknowninventoryterminal:textures/gui/terminal/terminal_controls.png", "srcRect": [181, 65, 18, 19] },
+    "buttonPressed": { "texture": "unknowninventoryterminal:textures/gui/terminal/terminal_controls.png", "srcRect": [181, 65, 18, 19] },
+    "buttonDisabled": { "texture": "unknowninventoryterminal:textures/gui/terminal/terminal_controls.png", "srcRect": [199, 65, 18, 19] },
     "settingsOption": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 128, 112, 19], "border": 2 },
     "settingsOptionDisabled": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [0, 160, 112, 18], "border": 2 },
     "settingsOptionHover": { "texture": "unknowninventoryterminal:textures/gui/widgets/drop_down_list.png", "srcRect": [112, 192, 112, 18], "border": 2 },

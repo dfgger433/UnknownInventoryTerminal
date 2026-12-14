@@ -23,7 +23,8 @@ Windows WPF 桌面工具，直接编译链接模组的 `Ae2ScreenStyle` 与 `Ae2
 unknowninventoryterminal/
   screens/terminals/terminal.json
   textures/gui/terminal/terminal_background.png
-  textures/gui/terminal/terminal_controls.png
+  textures/gui/terminal/ae2_states.png
+  textures/gui/terminal/modernity_gtnh_states.png
   textures/gui/widgets/text_field.png
   textures/gui/{settings,storage,fluid,widgets}/...
 ```

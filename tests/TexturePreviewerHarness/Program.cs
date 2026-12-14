@@ -33,8 +33,8 @@ internal static class Program
                 throw new InvalidOperationException("Previewer reported warnings while loading the new asset namespace.");
             CheckLegacyRootIsIgnored(findRoot, sourceRoot);
             var style = UnknownInventoryTerminal.Ae2ScreenStyle.Parse(File.ReadAllText(screen));
-            CheckSelection(window, regions, viewport, "Close", Expected(style, UnknownInventoryTerminal.Ae2Image.Close));
-            CheckSelection(window, regions, viewport, "ButtonHover", Expected(style, UnknownInventoryTerminal.Ae2Image.ButtonHover));
+            CheckSelection(window, regions, viewport, "Close", Expected(style, UnknownInventoryTerminal.Ae2Image.Close), 256, 275);
+            CheckSelection(window, regions, viewport, "ButtonHover", Expected(style, UnknownInventoryTerminal.Ae2Image.ButtonHover), 256, 275);
             viewport.Height = 96;
             CheckSelection(window, regions, viewport, "Thumb", Expected(style, UnknownInventoryTerminal.Ae2Image.Thumb), 12, 15);
             CheckSelection(window, regions, viewport, "ThumbDisabled", Expected(style, UnknownInventoryTerminal.Ae2Image.ThumbDisabled), 12, 15);

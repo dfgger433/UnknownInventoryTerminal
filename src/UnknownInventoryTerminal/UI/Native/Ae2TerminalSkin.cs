@@ -130,9 +130,33 @@ namespace UnknownInventoryTerminal
                     _log.LogWarning("Terminal region has invalid bounds or dimensions (" + pack.Id + ": " + id + "): " + region.Texture);
                     continue;
                 }
+                if (!HasStatesArtwork(region, texture))
+                {
+                    _log.LogWarning("Terminal states region has no artwork (" + pack.Id + ": " + id + "): " + region.Texture);
+                    continue;
+                }
                 return _regions[id] = (region, texture, pack.Dark && !HasBrightButtonCenter(id, region, texture));
             }
             return _regions[id] = null;
+        }
+
+        private static bool HasStatesArtwork(Ae2ImageRegion region, Texture2D texture)
+        {
+            if (region.Texture is not ("gui/terminal/ae2_states.png" or "gui/terminal/modernity_gtnh_states.png"))
+                return true;
+
+            // Both source sheets mark unused cells with these two opaque colors.
+            var visible = false;
+            var top = texture.height - 1 - region.Y;
+            for (var y = 0; y < region.Height; y++)
+            for (var x = 0; x < region.Width; x++)
+            {
+                Color32 pixel = texture.GetPixel(region.X + x, top - y);
+                if (pixel.a == 0) continue;
+                if (pixel.a == 255 && pixel.r == 255 && pixel.b == 170 && pixel.g is 0 or 190) return false;
+                visible = true;
+            }
+            return visible;
         }
 
         // Some dark packs keep AE2's pale blue pressed/focused button. Its caption must

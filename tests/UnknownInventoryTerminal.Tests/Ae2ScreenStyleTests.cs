@@ -79,6 +79,7 @@ public sealed class Ae2ScreenStyleTests
         const string controls = "gui/terminal/terminal_controls.png";
         var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
         var style = ReadBundledStyle();
+        var darkStyle = Ae2ScreenStyle.Parse(File.ReadAllText(TerminalAssets.ScreenPath(darkRoot)), allowMissing: true);
         using var standard = PngPixels.Read(TextureFilePath(backpack));
         using var dark = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, backpack));
         using var bases = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, controls));
@@ -91,7 +92,7 @@ public sealed class Ae2ScreenStyleTests
         })
         {
             style.TryGet(backpackState, out var frame).Should().BeTrue();
-            style.TryGet(toolbarState, out var face).Should().BeTrue();
+            darkStyle.TryGet(toolbarState, out var face).Should().BeTrue();
             var offset = Ae2ToolbarAppearance.OffsetY(toolbarState);
             for (var y = 0; y < frame.Height; y++)
             for (var x = 0; x < frame.Width; x++)
@@ -556,16 +557,50 @@ public sealed class Ae2ScreenStyleTests
     }
 
     [TestMethod]
-    [DataRow((int)Ae2Image.DragDrain, 1, 97, 14, 14, 2, 2, 10, 11)]
-    [DataRow((int)Ae2Image.DragUse, 33, 97, 14, 14, 2, 2, 10, 11)]
-    [DataRow((int)Ae2Image.DragPin, 53, 21, 6, 8, 0, 0, 6, 8)]
-    [DataRow((int)Ae2Image.DragUnpin, 69, 20, 6, 9, 0, 0, 6, 9)]
+    public void DefaultStatesAtlasCropsContainVisibleArtworkWithoutPlaceholderPixels()
+    {
+        const string ae2 = "gui/terminal/ae2_states.png";
+        const string modernity = "gui/terminal/modernity_gtnh_states.png";
+        var style = ReadBundledStyle();
+        using var ae2Pixels = PngPixels.Read(TextureFilePath(ae2));
+        using var modernityPixels = PngPixels.Read(TextureFilePath(modernity));
+        foreach (var image in Enum.GetValues<Ae2Image>())
+        {
+            if (style.TryGet(image, out var region) && region.Texture == ae2)
+                CheckCrop(image, region, ae2Pixels);
+            if (style.TryGetFallback(image, out var fallback))
+            {
+                fallback.Texture.Should().Be(modernity);
+                CheckCrop(image, fallback, modernityPixels);
+            }
+        }
+
+        static void CheckCrop(Ae2Image image, Ae2ImageRegion region, PngPixels png)
+        {
+            region.Fits(png.Width, png.Height).Should().BeTrue($"the {image} crop must fit its atlas");
+            var visible = false;
+            for (var y = region.Y; y < region.Y + region.Height; y++)
+            for (var x = region.X; x < region.X + region.Width; x++)
+            {
+                if (png.Alpha(x, y) == 0) continue;
+                visible = true;
+                (png.Pixel(x, y) & 0x00ffffffu).Should().NotBe(0x00aa00ffu).And.NotBe(0x00aabeffu);
+            }
+            visible.Should().BeTrue($"{image} must have visible artwork");
+        }
+    }
+
+    [TestMethod]
+    [DataRow((int)Ae2Image.DragDrain, 1, 113, 14, 14, 2, 2, 10, 11)]
+    [DataRow((int)Ae2Image.DragUse, 49, 145, 14, 14, 2, 2, 10, 11)]
+    [DataRow((int)Ae2Image.DragPin, 149, 5, 6, 8, 0, 0, 6, 8)]
+    [DataRow((int)Ae2Image.DragUnpin, 165, 4, 6, 9, 0, 0, 6, 9)]
     public void DragActionCropsContainVisibleIcons(int image, int x, int y, int width, int height,
         int visibleX, int visibleY, int visibleWidth, int visibleHeight)
     {
         var style = ReadBundledStyle();
         style.TryGet((Ae2Image)image, out var region).Should().BeTrue();
-        region.Texture.Should().Be("gui/terminal/terminal_controls.png");
+        region.Texture.Should().Be("gui/terminal/ae2_states.png");
         (region.X, region.Y, region.Width, region.Height).Should().Be((x, y, width, height));
         using var png = PngPixels.Read(TextureFilePath(region.Texture));
         var visible = Ae2ToolbarAppearance.VisibleBounds(region.Width, region.Height,
@@ -577,7 +612,7 @@ public sealed class Ae2ScreenStyleTests
     public void LockAndUnlockIconsShareTheToolbarHorizontalCenterAtEveryScale()
     {
         var style = ReadBundledStyle();
-        using var png = PngPixels.Read(TextureFilePath("gui/terminal/terminal_controls.png"));
+        using var png = PngPixels.Read(TextureFilePath("gui/terminal/ae2_states.png"));
         var icons = new[] { Ae2Image.DragPin, Ae2Image.DragUnpin };
         foreach (var scale in new[] { 1, 2, 3, 4 })
         foreach (var faceHeight in new[] { 20, 19 })
@@ -627,15 +662,20 @@ public sealed class Ae2ScreenStyleTests
         var style = ReadBundledStyle();
         style.TryGet(Ae2Image.ButtonPressed, out var pressed).Should().BeTrue();
         style.TryGet(Ae2Image.ButtonDisabled, out var disabled).Should().BeTrue();
-        (pressed.X, pressed.Y, pressed.Width, pressed.Height).Should().Be((181, 65, 18, 19));
-        (disabled.X, disabled.Y, disabled.Width, disabled.Height).Should().Be((199, 65, 18, 19));
+        (pressed.Texture, pressed.X, pressed.Y, pressed.Width, pressed.Height).Should()
+            .Be(("gui/terminal/ae2_states.png", 212, 128, 18, 19));
+        (disabled.Texture, disabled.X, disabled.Y, disabled.Width, disabled.Height).Should()
+            .Be(("gui/terminal/ae2_states.png", 0, 256, 18, 19));
+        style.TryGetFallback(Ae2Image.ButtonDisabled, out var fallback).Should().BeTrue();
+        (fallback.Texture, fallback.X, fallback.Y, fallback.Width, fallback.Height).Should()
+            .Be(("gui/terminal/modernity_gtnh_states.png", 0, 256, 18, 19));
     }
 
     [TestMethod]
-    [DataRow(false, false, (int)Ae2Image.Button, 145, 20, 0)]
-    [DataRow(false, true, (int)Ae2Image.ButtonFocus, 163, 20, 0)]
-    [DataRow(true, false, (int)Ae2Image.ButtonHover, 181, 19, 1)]
-    [DataRow(true, true, (int)Ae2Image.ButtonHover, 181, 19, 1)]
+    [DataRow(false, false, (int)Ae2Image.Button, 176, 20, 0)]
+    [DataRow(false, true, (int)Ae2Image.ButtonFocus, 194, 20, 0)]
+    [DataRow(true, false, (int)Ae2Image.ButtonHover, 212, 19, 1)]
+    [DataRow(true, true, (int)Ae2Image.ButtonHover, 212, 19, 1)]
     public void ToolbarFaceFollowsAe2StateOrderAtOneToOnePixels(bool hovered, bool focused, int image, int x, int height, int offset)
     {
         var style = ReadBundledStyle();
@@ -644,8 +684,8 @@ public sealed class Ae2ScreenStyleTests
         face.Should().Be((Ae2Image)image);
         Ae2ToolbarAppearance.OffsetY(face).Should().Be(offset);
         style.TryGet(face, out var region).Should().BeTrue();
-        region.Texture.Should().Be("gui/terminal/terminal_controls.png");
-        (region.X, region.Y, region.Width, region.Height).Should().Be((x, 65, 18, height));
+        region.Texture.Should().Be("gui/terminal/ae2_states.png");
+        (region.X, region.Y, region.Width, region.Height).Should().Be((x, 128, 18, height));
         (region.Height + offset).Should().Be(Ae2TerminalLayout.ButtonHeight,
             "the shorter inset face still fills the button down to the same bottom edge");
     }

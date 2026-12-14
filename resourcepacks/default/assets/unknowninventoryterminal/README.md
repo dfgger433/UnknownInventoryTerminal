@@ -6,7 +6,8 @@
 |---|---|
 | [terminal.json](screens/terminals/terminal.json) | `terminalStyle` 按 AE2 `base_terminal.json` 的方式把底板分为 `header`、`firstRow`、`row`、`lastRow`、`bottom` 五段；`images` 指定搜索、按钮状态、图标、滑块和左侧按钮栏背景。 |
 | [terminal_background.png](textures/gui/terminal/terminal_background.png) | 终端底板（3 行时为 141×170）：窗框、仓储格、滚动槽、3 行装备格和 1 行主物品栏。 |
-| [terminal_controls.png](textures/gui/terminal/terminal_controls.png) | 手绘图集：按钮底图（普通、聚焦、悬停）及关闭、排序、设置（x=32/48，y=48）、返回、终端风格（短/中等/长/最长，y=112）等图标。 |
+| [ae2_states.png](textures/gui/terminal/ae2_states.png) | 默认按钮底图与工具栏、拖拽动作、槽位徽记等图标。 |
+| [modernity_gtnh_states.png](textures/gui/terminal/modernity_gtnh_states.png) | 提供已配对控件的备用裁切。两张图集都追加了 18×19 的禁用帧，保留原图边框并适配终端按钮尺寸。 |
 | [vertical_button_bar.png](textures/gui/widgets/vertical_button_bar.png) | AE2 原版左侧按钮栏背景（21×26），用于工具栏和未贴齐面板底边的拖拽动作栏。 |
 | [vertical_button_bar_variant.png](textures/gui/widgets/vertical_button_bar_variant.png) | 恢复的按钮栏变体（21×26）。原 PNG 字节不可得，但像素表已核验；通过 `verticalButtonsBgVariant` 保留独立替换入口。 |
 | [vertical_button_bar_bottom.png](textures/gui/widgets/vertical_button_bar_bottom.png) | 当前布局使用的手绘接缝变体（21×26），拖拽动作栏贴齐三行面板底边时连接侧栏与面板。 |
@@ -29,8 +30,8 @@
 |---|---|---|
 | 设置页背景 | [settings_background.png](textures/gui/settings/settings_background.png) 的 `[0, 0, 124, 82]`，四边各保留 4 px | 收起 124×133，展开时每行增加 19 px，四角和边框不缩放变形 |
 | 下拉字段及列表项 | [drop_down_list.png](textures/gui/widgets/drop_down_list.png)；各状态见[下拉图集](#下拉图集) | 同宽 112 px；字段命中区高 20 px，列表行高 19 px，超出四行可滚轮翻动 |
-| 右上返回按钮 | [terminal_controls.png](textures/gui/terminal/terminal_controls.png)，底图源尺寸 18×20；悬停为 18×19 | 原尺寸绘制，悬停下移 1 px |
-| 左侧设置图标 | [terminal_controls.png](textures/gui/terminal/terminal_controls.png)，`[32, 48, 16, 16]` | 16×16 裁切，按可见像素居中 |
+| 右上返回按钮 | [ae2_states.png](textures/gui/terminal/ae2_states.png)，底图源尺寸 18×20，悬停为 18×19 | 原尺寸绘制，悬停下移 1 px |
+| 左侧设置图标 | [ae2_states.png](textures/gui/terminal/ae2_states.png)，`[32, 64, 16, 16]` | 16×16 裁切，按可见像素居中 |
 | 使用后保持拖动 | [toggle.png](textures/gui/settings/toggle.png) 下半部：关闭 `[0,28,22,12]`、开启 `[0,40,22,12]`，对应的悬停态分别为 `[22,28,22,12]`、`[22,40,22,12]` | 原尺寸 22×12，靠左居中，文字在右，整行可点击 |
 
 制作背景时，把角和边框画在最外侧 4 px 内。九宫格保留四角，沿边长方向缩放边条，并缩放中间填充。显示尺寸随终端倍率整体放大。

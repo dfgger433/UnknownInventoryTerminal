@@ -22,7 +22,7 @@ namespace UnknownInventoryTerminal
         DragDrain, DragUse, DragPin, DragUnpin, UnavailableSlotBadge, PinnedRow, PinnedRowGutter, ScrollGrooveTop, VerticalButtonsBgBottom,
         FluidRailLeft, FluidRailMiddle, FluidRailRight, FluidThumb,
         BackpackOpen, BackpackOpenFocus, BackpackOpenHover, BackpackOpenDisabled,
-        BrowseStoredAndCraftable, BrowseStored, BrowseCraftable
+        BrowseStoredAndCraftable, BrowseStored, BrowseCraftable, SortRules
     }
 
     internal static class Ae2ButtonBarAppearance
@@ -303,10 +303,12 @@ namespace UnknownInventoryTerminal
     internal sealed class Ae2ScreenStyle
     {
         private readonly Dictionary<Ae2Image, Ae2ImageRegion> _regions = new Dictionary<Ae2Image, Ae2ImageRegion>();
+        private readonly Dictionary<Ae2Image, Ae2ImageRegion> _fallbacks = new();
         private readonly List<string> _warnings = new List<string>();
         private readonly HashSet<Ae2Image> _invalidDeclarations = new();
         internal IReadOnlyList<string> Warnings => _warnings;
         internal bool TryGet(Ae2Image image, out Ae2ImageRegion region) => _regions.TryGetValue(image, out region);
+        internal bool TryGetFallback(Ae2Image image, out Ae2ImageRegion region) => _fallbacks.TryGetValue(image, out region);
         private bool _invalidScreen;
         internal static Ae2ScreenStyle InvalidOverlay() => new Ae2ScreenStyle { _invalidScreen = true };
         internal bool HasInvalidDeclaration(Ae2Image image) => _invalidScreen || _invalidDeclarations.Contains(image);
@@ -322,7 +324,16 @@ namespace UnknownInventoryTerminal
                 name = char.ToLowerInvariant(name[0]) + name.Substring(1);
                 var group = root[section];
                 var entry = (group as JObject)?[name];
-                if (entry is JObject declaration && TryParseRegion(declaration, out var region)) style._regions.Add(image, region);
+                if (entry is JObject declaration && TryParseRegion(declaration, out var region))
+                {
+                    style._regions.Add(image, region);
+                    if (declaration.TryGetValue("fallback", out var fallback))
+                    {
+                        if (fallback is JObject alternative && TryParseRegion(alternative, out var fallbackRegion))
+                            style._fallbacks.Add(image, fallbackRegion);
+                        else style._warnings.Add(section + "." + name + ".fallback is invalid");
+                    }
+                }
                 else if (entry != null || (group != null && group is not JObject))
                 {
                     style._invalidDeclarations.Add(image);

@@ -17,7 +17,8 @@
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/storage/scroll_thumb.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/storage/scroll_thumb_disabled.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/terminal/terminal_background.png" />
-    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/terminal/terminal_controls.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/terminal/ae2_states.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/terminal/modernity_gtnh_states.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/button.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/button_highlighted.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/drop_down_list.png" />

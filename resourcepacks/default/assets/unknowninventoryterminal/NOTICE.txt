@@ -32,7 +32,10 @@ Unmodified PNGs (AE2 -> local):
 
 Adapted PNGs (AE2 -> local):
 - guis/terminal.png -> terminal/terminal_background.png (reworked layout)
-- guis/states.png -> terminal/terminal_controls.png (edited button/icon atlas)
+- guis/states.png -> terminal/ae2_states.png (operator-supplied atlas; original
+  pixels retained, with an 18x19 disabled frame appended at (0,256) by
+  omitting two interior columns and one shadow row from the source frame)
+- guis/states.png -> terminal/terminal_controls.png (legacy edited source atlas)
 - guis/background.png -> settings/settings_background.png (resized and edited)
 - gui/sprites/vertical_buttons_bg.png -> widgets/vertical_button_bar_bottom.png
   (edited seam) and widgets/vertical_button_bar_variant.png (reconstructed from
@@ -51,6 +54,14 @@ Other GUI files
 
 textures/gui/widgets/transparent_button.png is a local, fully transparent
 placeholder, not an AE2 asset.
+
+Operator-supplied Modernity GTNH states atlas
+
+Source file: modernity_gtnh_states.png, supplied with the AE2 states atlas.
+The local copy preserves the original 256x256 pixels and appends a disabled
+button frame at (0,256). One interior column and one shadow row were omitted
+from the source frame to fit the terminal's 18x19 disabled button.
+Retain the applicable upstream credits and license when sharing this artwork.
 
 Modernity-GTNH-UI fluid slider textures
 

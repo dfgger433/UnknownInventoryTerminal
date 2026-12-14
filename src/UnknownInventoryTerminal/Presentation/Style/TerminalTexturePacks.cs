@@ -152,10 +152,18 @@ namespace UnknownInventoryTerminal
             var hasDefault = standard != null && standard.TryGet(id, out region);
             if (active.Id != DefaultId)
             {
-                if (overlay != null && overlay.TryGet(id, out var replacement)) yield return (active, replacement);
+                if (overlay != null && overlay.TryGet(id, out var replacement))
+                {
+                    yield return (active, replacement);
+                    if (overlay.TryGetFallback(id, out var replacementFallback)) yield return (active, replacementFallback);
+                }
                 else if (hasDefault && overlay?.HasInvalidDeclaration(id) != true) yield return (active, region);
             }
-            if (hasDefault) yield return (defaults, region);
+            if (hasDefault)
+            {
+                yield return (defaults, region);
+                if (standard!.TryGetFallback(id, out var fallback)) yield return (defaults, fallback);
+            }
         }
 
         internal static bool IsUsableRegion(Ae2Image id, Ae2ImageRegion region, int width, int height) =>
