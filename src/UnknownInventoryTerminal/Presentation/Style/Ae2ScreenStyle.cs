@@ -38,7 +38,7 @@ namespace UnknownInventoryTerminal
     {
         internal const int PanelWidth = 124, PanelHeight = 133;
         internal const int FieldX = 6, FieldWidth = 112, FieldHeight = 20;
-        internal const int LanguageY = 27, PlacementY = 58, TexturePackBaseY = 89, LabelHeight = 11, OptionHeight = 19, MaxVisibleOptions = 4;
+        internal const int LanguageY = 27, PlacementY = 58, TexturePackBaseY = 89, LabelHeight = 11, OptionHeight = 18, MaxVisibleOptions = 4;
         internal const int KeepDraggingHeight = 14;
         internal const int ToggleWidth = 22, ToggleHeight = 12;
 
@@ -141,23 +141,20 @@ namespace UnknownInventoryTerminal
         internal static (int Top, int Height, (int X, int Y, int Width, int Height) Caption, uint Ink) OptionLayout(
             Ae2Image face, int scale, int? sourceHeight = null)
         {
-            // The hit row stays 19 px; each bundled frame includes its own top and bottom border,
-            // while the state offset preserves the exposed gap around sunken or selected rows.
-            var (offset, fallbackHeight, ink) = face switch
+            // Stack option rows tightly at full 112 px width with no vertical gap between rows.
+            var ink = face switch
             {
-                Ae2Image.SettingsOptionHover => (1, 18, 0xFF294F70u),
-                Ae2Image.SettingsOptionPressed => (1, 19, 0xFF263D5Bu),
-                Ae2Image.SettingsOptionSelected => (0, 19, 0xFF171920u),
-                Ae2Image.SettingsOptionPressedHover => (2, 18, 0xFF263D5Bu),
-                Ae2Image.SettingsOptionDisabled => (2, 18, 0xFFBEC2D2u),
-                _ => (0, 20, 0xFF171920u)
+                Ae2Image.SettingsOptionHover => 0xFF294F70u,
+                Ae2Image.SettingsOptionPressed => 0xFF263D5Bu,
+                Ae2Image.SettingsOptionSelected => 0xFF171920u,
+                Ae2Image.SettingsOptionPressedHover => 0xFF263D5Bu,
+                Ae2Image.SettingsOptionDisabled => 0xFFBEC2D2u,
+                _ => 0xFF171920u
             };
-            var top = offset * scale;
-            var height = (sourceHeight ?? fallbackHeight) * scale;
+            var height = (sourceHeight ?? Ae2SettingsLayout.OptionHeight) * scale;
             var caption = Ae2SettingsLayout.CaptionBounds(Ae2SettingsLayout.FieldWidth * scale,
                 Ae2SettingsLayout.OptionHeight * scale, scale, field: false);
-            caption.Y += top;
-            return (top, height, caption, ink);
+            return (0, height, caption, ink);
         }
     }
 

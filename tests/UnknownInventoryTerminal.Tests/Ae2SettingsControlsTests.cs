@@ -72,42 +72,39 @@ public sealed class Ae2SettingsControlsTests
         AssertNoDraw(EventType.Layout, edge, Draw);
         AssertNoDraw(EventType.MouseDown, visualOnlyBorder, Draw);
         GUIUtility.hotControl.Should().Be(0);
-        AssertPanel(outside, Ae2Image.SettingsOption, offset: 0, height: 20, 0xFF171920u, Ae2TerminalSkin.Slot);
-        AssertPanel(edge, Ae2Image.SettingsOptionHover, offset: 1, height: 18, 0xFF294F70u, Ae2TerminalSkin.Focus);
+        AssertPanel(outside, Ae2Image.SettingsOption, 0xFF171920u, Ae2TerminalSkin.Slot);
+        AssertPanel(edge, Ae2Image.SettingsOptionHover, 0xFF294F70u, Ae2TerminalSkin.Focus);
         AssertNoDraw(EventType.MouseDown, edge, Draw, consumed: true);
-        AssertPanel(edge, Ae2Image.SettingsOptionPressedHover, offset: 2, height: 18, 0xFF263D5Bu, Ae2TerminalSkin.Focus);
-        AssertPanel(outside, Ae2Image.SettingsOptionPressed, offset: 1, height: 19, 0xFF263D5Bu, Ae2TerminalSkin.Slot);
+        AssertPanel(edge, Ae2Image.SettingsOptionPressedHover, 0xFF263D5Bu, Ae2TerminalSkin.Focus);
+        AssertPanel(outside, Ae2Image.SettingsOptionPressed, 0xFF263D5Bu, Ae2TerminalSkin.Slot);
         AssertNoDraw(EventType.MouseUp, lastClickablePixel, Draw, consumed: true, clicked: true);
         GUIUtility.hotControl.Should().Be(0);
-        AssertPanel(edge, Ae2Image.SettingsOptionHover, offset: 1, height: 18, 0xFF294F70u, Ae2TerminalSkin.Focus);
+        AssertPanel(edge, Ae2Image.SettingsOptionHover, 0xFF294F70u, Ae2TerminalSkin.Focus);
 
-        void AssertPanel(Vector2 mouse, Ae2Image face, int offset, int height, uint ink, Color fallback)
+        void AssertPanel(Vector2 mouse, Ae2Image face, uint ink, Color fallback)
         {
             Pass(EventType.Repaint, mouse, Draw).Should().BeFalse();
-            var y = bounds.y + offset * Scale;
-            _skin.LastPanel.Should().Be((new Rect(bounds.x, y, bounds.width, height * Scale), face, Scale, fallback, (int?)null));
+            _skin.LastPanel.Should().Be((new Rect(bounds.x, bounds.y, bounds.width, 18 * Scale), face, Scale, fallback, (int?)null));
             _skin.LastPanelOutline.Should().BeNull();
             _skin.LastFrame.Should().BeNull();
-            AssertCaption(new Rect(bounds.x + 4 * Scale, y + Scale, 104 * Scale, 15 * Scale), ink);
+            AssertCaption(new Rect(bounds.x + 4 * Scale, bounds.y + Scale, 104 * Scale, 14 * Scale), ink);
         }
     }
 
     [TestMethod]
     public void SelectedOptionKeepsItsNormalFillInsideTheSelectionOutline()
     {
-        var bounds = new Rect(13, 67, 224, 38);
+        var bounds = new Rect(13, 67, 224, 36);
         var outside = new Vector2(bounds.x - 1, bounds.y);
         bool Draw() => _controls.Option(3, bounds, Scale, Text, _label, selected: true);
 
         Pass(EventType.Repaint, outside, Draw).Should().BeFalse();
 
-        // The selected row keeps the normal face inside its 19 px selection frame,
-        // preserving its bottom border and the 1 px gap relative to the 20 px normal face.
-        var painted = new Rect(bounds.x, bounds.y, bounds.width, 19 * Scale);
-        _skin.LastPanel.Should().Be((painted, Ae2Image.SettingsOption, Scale, Ae2TerminalSkin.Slot, (int?)19));
+        var painted = new Rect(bounds.x, bounds.y, bounds.width, 18 * Scale);
+        _skin.LastPanel.Should().Be((painted, Ae2Image.SettingsOption, Scale, Ae2TerminalSkin.Slot, (int?)18));
         _skin.LastPanelOutline.Should().Be((painted, Ae2Image.SettingsOptionSelected, Scale, Ae2TerminalSkin.Focus));
         _skin.LastFrame.Should().BeNull();
-        AssertCaption(new Rect(bounds.x + 4 * Scale, bounds.y + Scale, 104 * Scale, 15 * Scale), 0xFF171920u);
+        AssertCaption(new Rect(bounds.x + 4 * Scale, bounds.y + Scale, 104 * Scale, 14 * Scale), 0xFF171920u);
     }
 
     [TestInitialize]

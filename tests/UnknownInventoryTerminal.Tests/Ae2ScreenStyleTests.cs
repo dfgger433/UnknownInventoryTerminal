@@ -245,34 +245,32 @@ public sealed class Ae2ScreenStyleTests
             (x + width).Should().Be((region.Width - 16) * scale);
             (y + height).Should().Be((region.Height - 3) * scale);
         }
-        var option = Ae2SettingsLayout.CaptionBounds(112 * scale, 19 * scale, scale, field: false);
-        option.Should().Be((4 * scale, scale, 104 * scale, 15 * scale));
+        var option = Ae2SettingsLayout.CaptionBounds(112 * scale, Ae2SettingsLayout.OptionHeight * scale, scale, field: false);
+        option.Should().Be((4 * scale, scale, 104 * scale, 14 * scale));
     }
 
     [TestMethod]
-    [DataRow(true, false, false, false, (int)Ae2Image.SettingsOption, 0, 0xFF171920u)]
-    [DataRow(true, false, false, true, (int)Ae2Image.SettingsOptionSelected, 0, 0xFF171920u)]
-    [DataRow(true, true, false, false, (int)Ae2Image.SettingsOptionHover, 1, 0xFF294F70u)]
-    [DataRow(true, true, false, true, (int)Ae2Image.SettingsOptionHover, 1, 0xFF294F70u)]
-    [DataRow(true, true, true, false, (int)Ae2Image.SettingsOptionPressedHover, 2, 0xFF263D5Bu)]
-    [DataRow(true, true, true, true, (int)Ae2Image.SettingsOptionPressedHover, 2, 0xFF263D5Bu)]
-    [DataRow(true, false, true, false, (int)Ae2Image.SettingsOptionPressed, 1, 0xFF263D5Bu)]
-    [DataRow(true, false, true, true, (int)Ae2Image.SettingsOptionPressed, 1, 0xFF263D5Bu)]
-    [DataRow(false, true, true, true, (int)Ae2Image.SettingsOptionDisabled, 2, 0xFFBEC2D2u)]
+    [DataRow(true, false, false, false, (int)Ae2Image.SettingsOption, 0xFF171920u)]
+    [DataRow(true, false, false, true, (int)Ae2Image.SettingsOptionSelected, 0xFF171920u)]
+    [DataRow(true, true, false, false, (int)Ae2Image.SettingsOptionHover, 0xFF294F70u)]
+    [DataRow(true, true, false, true, (int)Ae2Image.SettingsOptionHover, 0xFF294F70u)]
+    [DataRow(true, true, true, false, (int)Ae2Image.SettingsOptionPressedHover, 0xFF263D5Bu)]
+    [DataRow(true, true, true, true, (int)Ae2Image.SettingsOptionPressedHover, 0xFF263D5Bu)]
+    [DataRow(true, false, true, false, (int)Ae2Image.SettingsOptionPressed, 0xFF263D5Bu)]
+    [DataRow(true, false, true, true, (int)Ae2Image.SettingsOptionPressed, 0xFF263D5Bu)]
+    [DataRow(false, true, true, true, (int)Ae2Image.SettingsOptionDisabled, 0xFFBEC2D2u)]
     public void ExpandedOptionCaptionFollowsTheSameStateAsTheFace(bool enabled, bool hovered, bool pressed, bool selected,
-        int image, int offset, uint expectedInk)
+        int image, uint expectedInk)
     {
         var face = Ae2DropdownAppearance.Option(enabled, hovered, pressed, selected);
         face.Should().Be((Ae2Image)image);
-        // The click row stays 19 px; full-border crops retain their bottom edge while hover and pressed states sink.
-        Ae2SettingsLayout.OptionHeight.Should().Be(19);
-        var expectedBottom = face is Ae2Image.SettingsOptionHover or Ae2Image.SettingsOptionSelected ? 19 : 20;
+        Ae2SettingsLayout.OptionHeight.Should().Be(18);
         foreach (var scale in new[] { 1, 2, 3, 4 })
         {
             var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
-            top.Should().Be(offset * scale);
-            (top + height).Should().Be(expectedBottom * scale);
-            caption.Should().Be((4 * scale, top + scale, 104 * scale, 15 * scale));
+            top.Should().Be(0);
+            height.Should().Be(18 * scale);
+            caption.Should().Be((4 * scale, scale, 104 * scale, 14 * scale));
             ink.Should().Be(expectedInk);
         }
     }
