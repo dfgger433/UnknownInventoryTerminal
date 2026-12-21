@@ -83,7 +83,7 @@ namespace UnknownInventoryTerminal
 
         internal uint ContrastInk(Ae2Image _, uint normal, bool muted = false) => normal;
         internal Vector2Int? SourceSize(Ae2Image _) => null; // Exercise the bundled size fallback without loading assets.
-        internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, uint ink, uint fallbackFill) =>
+        internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, int scale, uint ink, uint fallbackFill) =>
             LastFrame = (bounds, id, open, ink, fallbackFill);
         internal void DrawPanel(Rect bounds, Ae2Image id, int scale, Color fallback, int? sourceHeight = null) =>
             LastPanel = (bounds, id, scale, fallback, sourceHeight);

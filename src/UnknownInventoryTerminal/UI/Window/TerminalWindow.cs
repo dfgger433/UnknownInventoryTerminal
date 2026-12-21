@@ -328,6 +328,7 @@ namespace UnknownInventoryTerminal
                     };
                     var list = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.OptionListY(fieldY),
                         Ae2SettingsLayout.FieldWidth, rows * Ae2SettingsLayout.OptionHeight);
+                    _skin.DrawPanel(list, Ae2Image.SettingsDropDownMenuBackground, scale, Ae2TerminalSkin.Shell);
                     if (expanded == SettingsDropdown.Language)
                         DrawOptions(list, rows, TerminalText.Languages, SettingsBridge.Language, TerminalText.LanguageName, SettingsBridge.SetLanguage);
                     else if (expanded == SettingsDropdown.Placement)

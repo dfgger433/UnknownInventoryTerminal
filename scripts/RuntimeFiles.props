@@ -22,6 +22,10 @@
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/button.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/button_highlighted.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/drop_down_list.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_button.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_indicator_collapsed.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_indicator_expanded.png" />
+    <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_menu_background.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/text_field.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/transparent_button.png" />
     <BundledResourceFile Include="resourcepacks/default/assets/unknowninventoryterminal/textures/gui/widgets/vertical_button_bar.png" />
@@ -41,6 +45,10 @@
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/button.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/button_highlighted.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/drop_down_list.png" />
+    <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_button.png" />
+    <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_indicator_collapsed.png" />
+    <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_indicator_expanded.png" />
+    <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/dropdown_menu_background.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/text_field.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/vertical_button_bar.png" />
     <BundledResourceFile Include="resourcepacks/modernity_dark/assets/unknowninventoryterminal/textures/gui/widgets/vertical_button_bar_bottom.png" />

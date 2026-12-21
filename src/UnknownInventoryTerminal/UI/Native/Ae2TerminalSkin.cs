@@ -26,7 +26,6 @@ namespace UnknownInventoryTerminal
         private readonly Dictionary<string, Texture2D?> _textures = new();
         private readonly Dictionary<Ae2Image, (Ae2ImageRegion Region, Texture2D Texture, bool LightInk)?> _regions = new();
         private readonly Dictionary<Ae2Image, (int X, int Y, int Width, int Height)?> _visibleBounds = new();
-        private readonly Dictionary<(Ae2Image Face, bool Open, uint Ink), Texture2D?> _dropdownFrames = new();
         private readonly Dictionary<Ae2Image, Sprite> _sprites = new Dictionary<Ae2Image, Sprite>();
         private readonly Dictionary<Ae2Image, Sprite?> _visibleSprites = new();
         private readonly Dictionary<(Ae2Image, int, int, int), Sprite> _slices = new();
@@ -189,56 +188,17 @@ namespace UnknownInventoryTerminal
             return bounds;
         }
 
-        internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, uint ink, uint fallbackFill)
+        internal void DrawDropdownFrame(Rect bounds, Ae2Image id, bool open, int scale, uint ink, uint fallbackFill)
         {
-            // Bake the state ink into a cached copy of the crop. The frame and arrow then
-            // go through one IMGUI blit with exactly the same sampling, opacity and transform.
-            var key = (id, open, ink);
-            if (!_dropdownFrames.TryGetValue(key, out var frame))
-                _dropdownFrames[key] = frame = CreateDropdownFrame(id, open, ink, fallbackFill);
-            if (frame) GUI.DrawTexture(bounds, frame, ScaleMode.StretchToFill);
-            else Draw(bounds, id, Argb(fallbackFill));
+            if (Event.current.type != EventType.Repaint) return;
+            DrawPanel(bounds, id, scale, Argb(fallbackFill));
+            var indicator = open ? Ae2Image.SettingsDropDownIndicatorExpanded : Ae2Image.SettingsDropDownIndicatorCollapsed;
+            var size = SourceSize(indicator) ?? new Vector2Int(Ae2DropdownAppearance.ChevronWidth, Ae2DropdownAppearance.ChevronHeight);
+            var width = size.x * scale;
+            var height = size.y * scale;
+            var arrowRect = new Rect(bounds.xMax - 18f * scale, bounds.y + (bounds.height - height) * 0.5f, width, height);
+            Draw(arrowRect, indicator, Color.clear);
         }
-
-        private Texture2D? CreateDropdownFrame(Ae2Image id, bool open, uint ink, uint fallbackFill)
-        {
-            var color = Argb(ink);
-            Color[] pixels;
-            int width, height;
-            if (Resolve(id) is { } asset)
-            {
-                var (region, atlas, _) = asset;
-                width = region.Width;
-                height = region.Height;
-                // Unity returns rows bottom-up; the shared atlas rules use a top-left origin.
-                pixels = atlas.GetPixels(region.X, atlas.height - region.Y - height, width, height);
-                if (!Ae2DropdownAppearance.TryPaintChevron(width, height, open,
-                    (x, y) => PackArgb(pixels[Index(x, y)]), (x, y) => pixels[Index(x, y)] = color)) return null;
-            }
-            else
-            {
-                width = Ae2SettingsLayout.FieldWidth;
-                height = Ae2DropdownAppearance.BundledFieldHeight(id);
-                pixels = new Color[width * height];
-                Array.Fill(pixels, Argb(fallbackFill));
-                for (var column = 0; column < Ae2DropdownAppearance.ChevronWidth; column++)
-                    pixels[Index(Ae2DropdownAppearance.ChevronLeft + column,
-                        Ae2DropdownAppearance.ChevronTop + Ae2DropdownAppearance.ChevronRow(open, column))] = color;
-            }
-
-            var frame = new Texture2D(width, height, TextureFormat.RGBA32, false)
-            {
-                name = "UIT.AE2.Dropdown." + id, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
-            };
-            frame.SetPixels(pixels);
-            frame.Apply(false, true);
-            return frame;
-
-            int Index(int x, int y) => (height - 1 - y) * width + x;
-        }
-
-        private static uint PackArgb(Color32 pixel) =>
-            ((uint)pixel.a << 24) | ((uint)pixel.r << 16) | ((uint)pixel.g << 8) | pixel.b;
 
         internal bool Draw(Rect bounds, Ae2Image id, Color fallback)
         {
@@ -468,14 +428,12 @@ namespace UnknownInventoryTerminal
             foreach (var sprite in _visibleSprites.Values) if (sprite) UnityEngine.Object.Destroy(sprite);
             foreach (var sprite in _slices.Values) if (sprite) UnityEngine.Object.Destroy(sprite);
             foreach (var texture in _textures.Values) if (texture) UnityEngine.Object.Destroy(texture);
-            foreach (var frame in _dropdownFrames.Values) if (frame) UnityEngine.Object.Destroy(frame);
             _sprites.Clear();
             _visibleSprites.Clear();
             _slices.Clear();
             _textures.Clear();
             _regions.Clear();
             _visibleBounds.Clear();
-            _dropdownFrames.Clear();
         }
     }
 }

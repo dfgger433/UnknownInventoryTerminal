@@ -18,6 +18,7 @@ namespace UnknownInventoryTerminal
         SettingsOption, SettingsOptionDisabled, SettingsOptionHover, SettingsOptionSelected, SettingsOptionPressed, SettingsOptionPressedHover,
         SettingsDropDownClosed, SettingsDropDownClosedDisabled, SettingsDropDownClosedHover, SettingsDropDownClosedPressed,
         SettingsDropDownOpen, SettingsDropDownOpenDisabled, SettingsDropDownOpenHover, SettingsDropDownOpenPressed,
+        SettingsDropDownMenuBackground, SettingsDropDownIndicatorCollapsed, SettingsDropDownIndicatorExpanded,
         TerminalStyleSmall, TerminalStyleMedium, TerminalStyleTall, TerminalStyleFull, VerticalButtonsBg, VerticalButtonsBgVariant,
         DragDrain, DragUse, DragPin, DragUnpin, UnavailableSlotBadge, PinnedRow, PinnedRowGutter, ScrollGrooveTop, VerticalButtonsBgBottom,
         FluidRailLeft, FluidRailMiddle, FluidRailRight, FluidThumb,

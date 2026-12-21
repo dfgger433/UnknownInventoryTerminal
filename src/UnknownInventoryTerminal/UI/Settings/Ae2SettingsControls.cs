@@ -67,7 +67,7 @@ namespace UnknownInventoryTerminal
             var (top, height, caption) = Ae2DropdownAppearance.FieldLayout(frameHeight, scale);
             // The frame includes the arrow. The caption uses exactly the same origin,
             // including the state offset; neither changes the full-height click bounds.
-            _skin.DrawDropdownFrame(new Rect(bounds.x, bounds.y + top, bounds.width, height), face, open, ink, fill);
+            _skin.DrawDropdownFrame(new Rect(bounds.x, bounds.y + top, bounds.width, height), face, open, scale, ink, fill);
             DrawFittedText(new Rect(bounds.x + caption.X, bounds.y + caption.Y, caption.Width, caption.Height),
                 text, label, scale, Argb(ink));
         }
