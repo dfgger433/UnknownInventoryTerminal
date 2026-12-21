@@ -118,9 +118,9 @@ namespace UnknownInventoryTerminal
                     var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(paintFace, scale, sourceHeight);
                     ink = _skin.ContrastInk(paintFace, ink, muted: !enabled);
                     var fallback = enabled && hover ? Ae2TerminalSkin.Focus : Ae2TerminalSkin.Slot;
-                    var painted = new Rect(bounds.x, bounds.y + top, bounds.width, height);
+                    var inset = Ae2SettingsLayout.OptionInsetX * scale;
+                    var painted = new Rect(bounds.x + inset, bounds.y + top, Math.Max(1f, bounds.width - inset * 2), height);
                     _skin.DrawPanel(painted, paintFace, scale, fallback, sourceHeight);
-                    if (selectedAtRest) _skin.DrawPanelOutline(painted, face, scale, Ae2TerminalSkin.Focus);
                     DrawFittedText(new Rect(bounds.x + caption.X, bounds.y + caption.Y, caption.Width, caption.Height),
                         text, label, scale, Argb(ink));
                     break;

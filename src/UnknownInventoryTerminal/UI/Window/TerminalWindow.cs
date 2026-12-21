@@ -264,7 +264,9 @@ namespace UnknownInventoryTerminal
         }
 
         private int OptionCapacity => Math.Max(0, Math.Min(Ae2SettingsLayout.MaxVisibleOptions,
-            (Screen.height / _layout.Scale - Ae2SettingsLayout.PanelHeight) / Ae2SettingsLayout.OptionHeight));
+            Math.Max(0, Screen.height / _layout.Scale - Ae2SettingsLayout.PanelHeight -
+                Ae2SettingsLayout.MenuTopBorder - Ae2SettingsLayout.MenuTopInset -
+                Ae2SettingsLayout.MenuBottomInset - Ae2SettingsLayout.MenuBottomBorder + 1) / Ae2SettingsLayout.OptionPitch));
 
         private int VisibleOptionRows => _expanded switch
         {
@@ -327,7 +329,7 @@ namespace UnknownInventoryTerminal
                         _ => texturePackY
                     };
                     var list = Area(Ae2SettingsLayout.FieldX, Ae2SettingsLayout.OptionListY(fieldY),
-                        Ae2SettingsLayout.FieldWidth, rows * Ae2SettingsLayout.OptionHeight);
+                        Ae2SettingsLayout.FieldWidth, Ae2SettingsLayout.OptionListHeight(rows));
                     _skin.DrawPanel(list, Ae2Image.SettingsDropDownMenuBackground, scale, Ae2TerminalSkin.Shell);
                     if (expanded == SettingsDropdown.Language)
                         DrawOptions(list, rows, TerminalText.Languages, SettingsBridge.Language, TerminalText.LanguageName, SettingsBridge.SetLanguage);
@@ -356,7 +358,9 @@ namespace UnknownInventoryTerminal
         private void DrawOptions<T>(Rect bounds, int rows, IReadOnlyList<T> options, T selected, Func<T, string> label, Action<T> apply)
         {
             var scale = _layout.Scale;
-            var pitch = Ae2SettingsLayout.OptionHeight * scale;
+            var faceHeight = Ae2SettingsLayout.OptionHeight * scale;
+            var pitch = Ae2SettingsLayout.OptionPitch * scale;
+            var topOffset = (Ae2SettingsLayout.MenuTopBorder + Ae2SettingsLayout.MenuTopInset) * scale;
             var ev = Event.current;
             var maxScroll = Math.Max(0, options.Count - rows);
             _optionScroll = Mathf.Clamp(_optionScroll, 0, maxScroll);
@@ -371,7 +375,7 @@ namespace UnknownInventoryTerminal
             {
                 var index = _optionScroll + i;
                 var option = options[index];
-                var row = new Rect(bounds.x, bounds.y + i * pitch, bounds.width, pitch);
+                var row = new Rect(bounds.x, bounds.y + topOffset + i * pitch, bounds.width, faceHeight);
                 if (!_settingsControls.Option(index, row, scale, label(option), _settingsStyle!, EqualityComparer<T>.Default.Equals(option, selected))) continue;
                 apply(option);
                 ToggleDropdown(SettingsDropdown.None);

@@ -38,16 +38,21 @@ namespace UnknownInventoryTerminal
     {
         internal const int PanelWidth = 124, PanelHeight = 133;
         internal const int FieldX = 6, FieldWidth = 112, FieldHeight = 20;
-        internal const int LanguageY = 27, PlacementY = 58, TexturePackBaseY = 89, LabelHeight = 11, OptionHeight = 18, MaxVisibleOptions = 4;
+        internal const int LanguageY = 27, PlacementY = 58, TexturePackBaseY = 89, LabelHeight = 11, OptionHeight = 18, OptionPitch = 19, MaxVisibleOptions = 4;
+        internal const int OptionInsetX = 4, MenuTopInset = 2, MenuBottomInset = 2, MenuTopBorder = 2, MenuBottomBorder = 4;
         internal const int KeepDraggingHeight = 14;
         internal const int ToggleWidth = 22, ToggleHeight = 12;
 
-        internal static int PlacementFieldY(int languageRows) => PlacementY + languageRows * OptionHeight;
+        internal static int OptionListHeight(int rows) => rows <= 0 ? 0
+            : MenuTopBorder + MenuTopInset + rows * OptionHeight + Math.Max(0, rows - 1) * (OptionPitch - OptionHeight) +
+              MenuBottomInset + MenuBottomBorder;
+
+        internal static int PlacementFieldY(int languageRows) => PlacementY + OptionListHeight(languageRows);
         internal static int TexturePackFieldY(int languageRows, int placementRows) =>
-            TexturePackBaseY + (languageRows + placementRows) * OptionHeight;
-        internal static int KeepDraggingY(int visibleOptions) => PlacementY + FieldHeight + 5 + visibleOptions * OptionHeight;
+            TexturePackBaseY + OptionListHeight(languageRows) + OptionListHeight(placementRows);
+        internal static int KeepDraggingY(int visibleOptions) => PlacementY + FieldHeight + 5 + OptionListHeight(visibleOptions);
         internal static int KeepDraggingY(int languageRows, int placementRows, int texturePackRows) =>
-            TexturePackBaseY + FieldHeight + 5 + (languageRows + placementRows + texturePackRows) * OptionHeight;
+            TexturePackBaseY + FieldHeight + 5 + OptionListHeight(languageRows) + OptionListHeight(placementRows) + OptionListHeight(texturePackRows);
         internal static int OptionListY(int fieldY) => fieldY + FieldHeight;
 
         internal static (int X, int Y, int Width, int Height) ToggleControlBounds(int height, int spriteWidth, int spriteHeight, int scale) =>
@@ -56,7 +61,7 @@ namespace UnknownInventoryTerminal
         internal static (int X, int Y, int Width, int Height) ToggleCaptionBounds(int width, int height, int spriteWidth, int scale) =>
             ((spriteWidth + 6) * scale, 0, (width - spriteWidth - 10) * scale, height * scale);
 
-        internal static int PageHeight(int rows) => PanelHeight + rows * OptionHeight;
+        internal static int PageHeight(int rows) => PanelHeight + OptionListHeight(rows);
 
         // Leave the bevel/shadow and (on the field) the arrow column outside the caption.
         internal static (int X, int Y, int Width, int Height) CaptionBounds(int width, int height, int scale, bool field) =>
@@ -141,7 +146,7 @@ namespace UnknownInventoryTerminal
         internal static (int Top, int Height, (int X, int Y, int Width, int Height) Caption, uint Ink) OptionLayout(
             Ae2Image face, int scale, int? sourceHeight = null)
         {
-            // Stack option rows tightly at full 112 px width with no vertical gap between rows.
+            // Inset option faces by 4 px on each side to match the 104x18 atlas crop inside the 112 px menu frame.
             var ink = face switch
             {
                 Ae2Image.SettingsOptionHover => 0xFF294F70u,
@@ -152,8 +157,9 @@ namespace UnknownInventoryTerminal
                 _ => 0xFF171920u
             };
             var height = (sourceHeight ?? Ae2SettingsLayout.OptionHeight) * scale;
-            var caption = Ae2SettingsLayout.CaptionBounds(Ae2SettingsLayout.FieldWidth * scale,
+            var caption = Ae2SettingsLayout.CaptionBounds((Ae2SettingsLayout.FieldWidth - Ae2SettingsLayout.OptionInsetX * 2) * scale,
                 Ae2SettingsLayout.OptionHeight * scale, scale, field: false);
+            caption.X += Ae2SettingsLayout.OptionInsetX * scale;
             return (0, height, caption, ink);
         }
     }

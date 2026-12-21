@@ -270,7 +270,7 @@ public sealed class Ae2ScreenStyleTests
             var (top, height, caption, ink) = Ae2DropdownAppearance.OptionLayout(face, scale);
             top.Should().Be(0);
             height.Should().Be(18 * scale);
-            caption.Should().Be((4 * scale, scale, 104 * scale, 14 * scale));
+            caption.Should().Be((8 * scale, scale, 96 * scale, 14 * scale));
             ink.Should().Be(expectedInk);
         }
     }
@@ -355,13 +355,13 @@ public sealed class Ae2ScreenStyleTests
     {
         var languageList = Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.LanguageY);
         var placement = Ae2SettingsLayout.PlacementFieldY(rows);
-        (placement - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(languageList + rows * Ae2SettingsLayout.OptionHeight);
+        (placement - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(languageList + Ae2SettingsLayout.OptionListHeight(rows));
         var texturePack = Ae2SettingsLayout.TexturePackFieldY(0, rows);
         (texturePack - Ae2SettingsLayout.LabelHeight).Should().BeGreaterThanOrEqualTo(
-            Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + rows * Ae2SettingsLayout.OptionHeight);
+            Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + Ae2SettingsLayout.OptionListHeight(rows));
         var toggle = Ae2SettingsLayout.KeepDraggingY(0, 0, rows);
         (texturePack + Ae2SettingsLayout.FieldHeight).Should().BeLessThan(toggle);
-        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + rows * Ae2SettingsLayout.OptionHeight)
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + Ae2SettingsLayout.OptionListHeight(rows))
             .Should().BeLessThan(toggle);
         (toggle + Ae2SettingsLayout.KeepDraggingHeight).Should().BeLessThan(Ae2SettingsLayout.PageHeight(rows));
     }
@@ -374,11 +374,11 @@ public sealed class Ae2ScreenStyleTests
         var texturePackAfterPlacement = Ae2SettingsLayout.TexturePackFieldY(languageRows: 0, placementRows: rows);
         var toggleAfterTexturePack = Ae2SettingsLayout.KeepDraggingY(languageRows: 0, placementRows: 0, texturePackRows: rows);
 
-        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.LanguageY) + rows * Ae2SettingsLayout.OptionHeight)
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.LanguageY) + Ae2SettingsLayout.OptionListHeight(rows))
             .Should().BeLessThanOrEqualTo(placementAfterLanguage - Ae2SettingsLayout.LabelHeight);
-        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + rows * Ae2SettingsLayout.OptionHeight)
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.PlacementY) + Ae2SettingsLayout.OptionListHeight(rows))
             .Should().BeLessThanOrEqualTo(texturePackAfterPlacement - Ae2SettingsLayout.LabelHeight);
-        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + rows * Ae2SettingsLayout.OptionHeight)
+        (Ae2SettingsLayout.OptionListY(Ae2SettingsLayout.TexturePackBaseY) + Ae2SettingsLayout.OptionListHeight(rows))
             .Should().BeLessThanOrEqualTo(toggleAfterTexturePack);
         (toggleAfterTexturePack + Ae2SettingsLayout.KeepDraggingHeight)
             .Should().BeLessThan(Ae2SettingsLayout.PageHeight(rows));

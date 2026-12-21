@@ -84,10 +84,10 @@ public sealed class Ae2SettingsControlsTests
         void AssertPanel(Vector2 mouse, Ae2Image face, uint ink, Color fallback)
         {
             Pass(EventType.Repaint, mouse, Draw).Should().BeFalse();
-            _skin.LastPanel.Should().Be((new Rect(bounds.x, bounds.y, bounds.width, 18 * Scale), face, Scale, fallback, (int?)null));
+            _skin.LastPanel.Should().Be((new Rect(bounds.x + 4 * Scale, bounds.y, bounds.width - 8 * Scale, 18 * Scale), face, Scale, fallback, (int?)null));
             _skin.LastPanelOutline.Should().BeNull();
             _skin.LastFrame.Should().BeNull();
-            AssertCaption(new Rect(bounds.x + 4 * Scale, bounds.y + Scale, 104 * Scale, 14 * Scale), ink);
+            AssertCaption(new Rect(bounds.x + 8 * Scale, bounds.y + Scale, 96 * Scale, 14 * Scale), ink);
         }
     }
 
@@ -100,11 +100,11 @@ public sealed class Ae2SettingsControlsTests
 
         Pass(EventType.Repaint, outside, Draw).Should().BeFalse();
 
-        var painted = new Rect(bounds.x, bounds.y, bounds.width, 18 * Scale);
+        var painted = new Rect(bounds.x + 4 * Scale, bounds.y, bounds.width - 8 * Scale, 18 * Scale);
         _skin.LastPanel.Should().Be((painted, Ae2Image.SettingsOption, Scale, Ae2TerminalSkin.Slot, (int?)18));
-        _skin.LastPanelOutline.Should().Be((painted, Ae2Image.SettingsOptionSelected, Scale, Ae2TerminalSkin.Focus));
+        _skin.LastPanelOutline.Should().BeNull();
         _skin.LastFrame.Should().BeNull();
-        AssertCaption(new Rect(bounds.x + 4 * Scale, bounds.y + Scale, 104 * Scale, 14 * Scale), 0xFF171920u);
+        AssertCaption(new Rect(bounds.x + 8 * Scale, bounds.y + Scale, 96 * Scale, 14 * Scale), 0xFF171920u);
     }
 
     [TestInitialize]
