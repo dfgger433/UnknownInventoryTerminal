@@ -161,6 +161,120 @@ public sealed class Ae2ScreenStyleTests
     }
 
     [TestMethod]
+    public void BundledDarkDropdownAtlasesAreTheSuppliedNeiSprites()
+    {
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        var expected = new (string Texture, int Width, int Height, string Sha256)[]
+        {
+            ("gui/widgets/dropdown_button.png", 256, 256,
+                "C067887E78B6B3A179A373CFBF84FF115AEF7DBDB7D1EF97DB1836923E63C6D6"),
+            ("gui/widgets/dropdown_indicator_collapsed.png", 9, 5,
+                "C2239A0250880925AF97E80311B525E8C8C4103575D59EFB63BA3E1EAD7F0199"),
+            ("gui/widgets/dropdown_indicator_expanded.png", 9, 5,
+                "AC087EAC024E471CF8C805DB43622CFC5F9BBB4694EE0A4E5658CCB814EF85C5"),
+            ("gui/widgets/dropdown_menu_background.png", 256, 256,
+                "CFDA7E9677829A3F2A40815032C21D46A8DE12E750500A29EAB2A206C603C74C")
+        };
+        foreach (var (texture, width, height, sha256) in expected)
+        {
+            var path = TerminalAssets.TexturePath(darkRoot, texture);
+            ReadPngDimensions(path).Should().Be((width, height), texture);
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))
+                .Should().Be(sha256, $"{texture} must stay byte-for-byte equal to the supplied NEI sprite");
+        }
+    }
+
+    [TestMethod]
+    public void BundledDefaultDropdownAtlasesAreTheSuppliedNeiSprites()
+    {
+        var expected = new (string Texture, int Width, int Height, string Sha256)[]
+        {
+            ("gui/widgets/dropdown_button.png", 256, 256,
+                "675A80927949C455F1EBF887EC991A1A246E51616155FDAE613FB4F55971C75F"),
+            ("gui/widgets/dropdown_indicator_collapsed.png", 9, 5,
+                "C2B1C60C1F53327341079D16CBB1277D6F9EA2462EBBF859B5D6EB89A8DD9362"),
+            ("gui/widgets/dropdown_indicator_expanded.png", 9, 5,
+                "9A12BF23D3654C79BF4BCFDD1BD1D3098E8EA2C7B8B0E0D077ACBA2C105934CD"),
+            ("gui/widgets/dropdown_menu_background.png", 256, 256,
+                "FADB05F040022C7A265A333A8F6DD6E5366129CE77511C1BA06D992668632CA8")
+        };
+        foreach (var (texture, width, height, sha256) in expected)
+        {
+            var path = TextureFilePath(texture);
+            ReadPngDimensions(path).Should().Be((width, height), texture);
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))
+                .Should().Be(sha256, $"{texture} must stay byte-for-byte equal to the supplied NEI default sprite");
+        }
+    }
+
+    [TestMethod]
+    public void BundledDarkButtonWidgetsAreTheNeiNormalAndHoverRows()
+    {
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        using var normal = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, "gui/widgets/button.png"));
+        using var hover = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, "gui/widgets/button_highlighted.png"));
+
+        (normal.Width, normal.Height).Should().Be((200, 20));
+        (hover.Width, hover.Height).Should().Be((200, 20));
+        normal.Sha256().Should().Be("F0B5BA1AB5367B94B6068661EDD72286C523345A8EED7AC7333BB3854628C7C3",
+            "button.png must be the (0,66,200,20) normal row of NEI dark_button_backgrounds.png");
+        hover.Sha256().Should().Be("82DA122DB51259A8D7A504DB18FC870EAF367F9DA6660B1554DEED9FA99FDD4F",
+            "button_highlighted.png must be the (0,86,200,20) hover row of NEI dark_button_backgrounds.png");
+
+        normal.Pixel(100, 0).Should().Be(Rgba(10, 9, 14));
+        normal.Pixel(100, 1).Should().Be(Rgba(45, 47, 60));
+        normal.Pixel(100, 10).Should().Be(Rgba(36, 38, 49));
+        normal.Pixel(100, 16).Should().Be(Rgba(45, 47, 60), "the NEI normal row keeps its bottom bevel");
+        normal.Pixel(100, 17).Should().Be(Rgba(20, 21, 29));
+        normal.Pixel(100, 19).Should().Be(Rgba(10, 9, 14));
+        hover.Pixel(100, 0).Should().Be(Rgba(10, 9, 14), "the NEI hover row has an opaque dark outer outline");
+        hover.Pixel(100, 1).Should().Be(Rgba(218, 255, 255));
+        hover.Pixel(100, 10).Should().Be(Rgba(156, 211, 255));
+        hover.Pixel(100, 17).Should().Be(Rgba(218, 255, 255));
+        hover.Pixel(100, 18).Should().Be(Rgba(112, 140, 186));
+        hover.Pixel(100, 19).Should().Be(Rgba(10, 9, 14));
+    }
+
+    [TestMethod]
+    public void BundledDarkDropdownCropsFrameEveryNeiSurfaceEdge()
+    {
+        var darkRoot = TerminalAssets.PackAssets(TerminalAssets.PacksUnder(AppContext.BaseDirectory), TerminalTexturePacks.DarkId);
+        var style = Ae2ScreenStyle.Parse(File.ReadAllText(TerminalAssets.ScreenPath(darkRoot)), allowMissing: true);
+        var faces = Enum.GetValues<Ae2Image>().Where(image =>
+            image is not (Ae2Image.SettingsDropDownIndicatorCollapsed or Ae2Image.SettingsDropDownIndicatorExpanded) &&
+            (image.ToString().StartsWith("SettingsDropDown", StringComparison.Ordinal) ||
+             image.ToString().StartsWith("SettingsOption", StringComparison.Ordinal)));
+        foreach (var face in faces)
+        {
+            style.TryGet(face, out var region).Should().BeTrue();
+            using var png = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, region.Texture));
+            for (var y = region.Y; y < region.Y + region.Height; y++)
+            for (var x = region.X; x < region.X + region.Width; x++)
+                png.Alpha(x, y).Should().Be(255, $"{face} must retain the complete opaque border in its crop");
+        }
+
+        style.TryGet(Ae2Image.SettingsDropDownMenuBackground, out var menu).Should().BeTrue();
+        using var menuPng = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, menu.Texture));
+        menuPng.Pixel(menu.X, menu.Y).Should().Be(Rgba(10, 9, 14));
+        menuPng.Pixel(menu.X + 1, menu.Y + 1).Should().Be(Rgba(142, 142, 142),
+            "the NEI hand-authored menu keeps its gray inset border");
+        menuPng.Pixel(menu.X + 10, menu.Y + 10).Should().Be(Rgba(45, 47, 60),
+            "the NEI hand-authored menu keeps its slate fill");
+        menuPng.Pixel(menu.X + menu.Width - 2, menu.Y + 1).Should().Be(Rgba(142, 142, 142));
+
+        style.TryGet(Ae2Image.SettingsOption, out var option).Should().BeTrue();
+        using var optionPng = PngPixels.Read(TerminalAssets.TexturePath(darkRoot, option.Texture));
+        optionPng.Pixel(option.X, option.Y).Should().Be(Rgba(10, 9, 14));
+        optionPng.Pixel(option.X + 1, option.Y + 1).Should().Be(Rgba(45, 47, 60));
+        optionPng.Pixel(option.X + option.Width / 2, option.Y + option.Height / 2).Should().Be(Rgba(36, 38, 49));
+        optionPng.Pixel(option.X + option.Width - 1, option.Y + option.Height - 1).Should().Be(Rgba(10, 9, 14));
+
+        style.TryGet(Ae2Image.SettingsOptionHover, out var hover).Should().BeTrue();
+        optionPng.Pixel(hover.X + 1, hover.Y + 1).Should().Be(Rgba(218, 255, 255));
+        optionPng.Pixel(hover.X + hover.Width / 2, hover.Y + hover.Height / 2).Should().Be(Rgba(156, 211, 255));
+    }
+
+    [TestMethod]
     [DataRow((int)Ae2Image.SettingsDropDownClosed, "gui/widgets/dropdown_button.png", 0, 18, 112, 19)]
     [DataRow((int)Ae2Image.SettingsDropDownClosedDisabled, "gui/widgets/dropdown_button.png", 0, 0, 112, 18)]
     [DataRow((int)Ae2Image.SettingsDropDownClosedHover, "gui/widgets/dropdown_button.png", 0, 37, 112, 18)]
@@ -952,6 +1066,10 @@ public sealed class Ae2ScreenStyleTests
     private static long Luma(uint rgba) =>
         2126 * (rgba & 0xFF) + 7152 * ((rgba >> 8) & 0xFF) + 722 * ((rgba >> 16) & 0xFF);
 
+    // PngPixels exposes little-endian RGBA; compare opaque color literals as R/G/B/A bytes.
+    private static uint Rgba(byte r, byte g, byte b, byte a = 255) =>
+        (uint)((a << 24) | (b << 16) | (g << 8) | r);
+
     // Minimal non-interlaced PNG reader (4/8-bit palette or 8-bit RGBA) for checking the shipped board art.
     private sealed class PngPixels : IDisposable
     {
@@ -1039,6 +1157,13 @@ public sealed class Ae2ScreenStyleTests
         internal int Width => _width;
         internal int Height => _rgba.Length;
         internal uint Pixel(int x, int y) => BitConverter.ToUInt32(_rgba[y], x * 4);
+        internal string Sha256()
+        {
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            foreach (var row in _rgba) hash.TransformBlock(row, 0, row.Length, null, 0);
+            hash.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+            return Convert.ToHexString(hash.Hash!);
+        }
 
         private bool IsFrame(int x, int y) => x >= 0 && x < _width && y >= 0 && y < _rgba.Length &&
             Alpha(x, y) == 255 && _rgba[y][x * 4] >= 0xF0 && _rgba[y][x * 4 + 1] >= 0xF0 && _rgba[y][x * 4 + 2] >= 0xF0;

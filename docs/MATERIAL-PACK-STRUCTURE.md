@@ -48,7 +48,7 @@
 - `terminalStyle` 放底板的 `header`、`firstRow`、`row`、`lastRow`、`bottom`，其他控件放 `images`。支持的键名以[默认屏幕描述](../resourcepacks/default/assets/unknowninventoryterminal/screens/terminals/terminal.json)为准，区分大小写。
 - 每项须同时写 `texture` 和 `srcRect`。`texture` 以 `unknowninventoryterminal:textures/gui/` 开头，以 `.png` 结尾；目录名和文件主名只用小写 ASCII 字母、数字、`_` 或 `-`，用 `/` 分隔。`srcRect` 是从 PNG 左上角起算的整数像素 `[x, y, 宽, 高]`，坐标非负、宽高为正且裁切不得越界。
 - `fallback` 可为控件提供一个备用裁切，写法与主裁切相同。读取主 PNG 失败或主裁切不适用时，先尝试该条目，再继续原有的材质包回退。
-- `border` 是支持九宫格的控件四边各保留的源像素数，默认为 `0`；须为非负整数且 `2 × border < min(宽, 高)`。底板五段固定宽 141 px，高度依次为 17、18、18、18、99 px，且 `border` 为 `0`。按钮栏背景固定宽 21 px、高至少 7 px。其他尺寸与下拉状态键见[贴图说明](../resourcepacks/default/assets/unknowninventoryterminal/README.md)；[Modernity 暗色屏幕描述](../resourcepacks/modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json)展示了如何只覆盖下拉图集。
+- `border` 是支持九宫格的控件四边各保留的源像素数，默认为 `0`；须为非负整数且 `2 × border < min(宽, 高)`。底板五段固定宽 141 px，高度依次为 17、18、18、18、99 px，且 `border` 为 `0`。按钮栏背景固定宽 21 px、高至少 7 px。其他尺寸与下拉状态键见[贴图说明](../resourcepacks/default/assets/unknowninventoryterminal/README.md)；[Modernity 暗色屏幕描述](../resourcepacks/modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json)展示了如何只覆盖下拉字段、列表项与两个箭头图块。
 
 旧版材质包若只替换了 `textures/gui/terminal/terminal_controls.png`，请在 `terminal.json` 中为要覆盖的控件声明该图集及原裁切。新版默认包使用 AE2 和 Modernity GTNH 图集，裁切坐标与旧图集不同。
 

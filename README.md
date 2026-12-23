@@ -8,7 +8,7 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 **AI 使用：** 本项目在开发过程中使用了 AI 辅助；AI 辅助不属于模组的游戏内功能。
 
-## 终端 0.7.0
+## 终端 0.7.1
 
 - 只读取本地玩家的真实物品实例，按实例身份去重；不复制物品、不修改真实容器层级。
 - 终端窗口固定在屏幕中央，不可拖动。打开时不显示原版径向物品栏或容器面板。上部是六列可搜索仓储网格，按精确物品 ID 聚合同类；静脉袋等流体容器还会按所含液体种类分组，不区分毫升数，空容器单独成组。下部显示双手、主槽位和装备，不受搜索过滤。
@@ -68,7 +68,7 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 ## 鸣谢
 
-- **界面素材与设计**：感谢 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的 Ridanisaurus Rid、AlgorithmX2 等创作者提供 GUI 贴图和终端布局参考，以及 [Modernity-GTNH-UI](https://github.com/ModernityGTNH/Modernity-GTNH-UI) 的 Ranzu、WanQueen 等贡献者和 [CreativeCore](https://github.com/GTNH-Museum/CreativeCore) 的 N247S，流体滑轨和滑块的素材可追溯到两个项目。感谢 [NeoForge](https://docs.neoforged.net/docs/1.21.1/misc/resourcelocation/) 的资源组织文档；本模组不依赖 Minecraft、AE2 或 NeoForge 运行时。
+- **界面素材与设计**：感谢 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的 Ridanisaurus Rid、AlgorithmX2 等创作者提供 GUI 贴图和终端布局参考，以及 [Modernity-GTNH-UI](https://github.com/ModernityGTNH/Modernity-GTNH-UI) 的 Ranzu、WanQueen 等贡献者和 [CreativeCore](https://github.com/GTNH-Museum/CreativeCore) 的 N247S，流体滑轨和滑块的素材可追溯到两个项目。暗色下拉与按钮底图取自本地 NotEnoughItems 项目的 Modernity Dark 资源包，其声明将素材归于 Modernity-GTNH-Dark-UI 项目与贡献者。感谢 [NeoForge](https://docs.neoforged.net/docs/1.21.1/misc/resourcelocation/) 的资源组织文档；本模组不依赖 Minecraft、AE2 或 NeoForge 运行时。
 - **运行与兼容**：感谢 [Casualties: Unknown](https://store.steampowered.com/app/4576490/) 的原生物品界面，以及 [Unity](https://unity.com/)、[BepInEx](https://github.com/BepInEx/BepInEx)、[HarmonyX](https://github.com/BepInEx/HarmonyX)、[CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)、[Json.NET](https://www.newtonsoft.com/json) 和 [TextMesh Pro](https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html)。[Together](https://github.com/creaturefeaturelarry/casualties-together) 提供可选的联机兼容，[Just Unknown Characters](https://github.com/XeronOwO/Just-Unknown-Characters) 提供可选拼音搜索。这些依赖不与本模组一起打包。
 - **参考项目**：感谢 Aakber 的 [Unknown Enough Items（UEI）](https://github.com/MAakber/Unknown-Enough-Items) 提供输入拦截参考；UEI 不是安装前置。
 - **开发与测试**：感谢 [.NET](https://dotnet.microsoft.com/)、[MSTest](https://github.com/microsoft/testfx) 和 [Fluent Assertions](https://fluentassertions.com/)；测试依赖不随模组分发，Fluent Assertions 8 的非商业社区许可见下方审计。
