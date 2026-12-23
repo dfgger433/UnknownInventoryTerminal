@@ -45,17 +45,6 @@ Adapted PNGs (AE2 -> local):
   supplied atlas; matching button faces cropped to 112 pixels and arranged
   into field/option states, with chevrons and row edits)
 
-The split dropdown atlases currently referenced by terminal.json
-(widgets/dropdown_button.png, widgets/dropdown_menu_background.png,
-widgets/dropdown_indicator_collapsed.png, and
-widgets/dropdown_indicator_expanded.png) are byte-identical to the four
-dropdown sprites in the supplied NotEnoughItems default resource pack. That
-project documents them as AE2/Modernity-style button artwork split, rearranged,
-and given chevrons, with the same attribution and CC BY-NC-SA 3.0 terms
-recorded above. They use the canonical field, option, menu, and chevron frames
-listed in the resource-pack README. The legacy combined drop_down_list.png
-remains bundled for existing custom pack layouts.
-
 The mod slices, scales, and rearranges the artwork at runtime. Keep the
 attribution and license with copies; identify changes and share adaptations
 under the applicable ShareAlike terms. Do not use the artwork commercially

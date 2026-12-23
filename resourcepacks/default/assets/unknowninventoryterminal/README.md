@@ -14,10 +14,7 @@
 | [text_field.png](textures/gui/widgets/text_field.png) | 搜索框普通/聚焦状态和工具提示背景。 |
 | [settings_background.png](textures/gui/settings/settings_background.png) | 终端内设置面板的浅色背景。 |
 | [toggle.png](textures/gui/settings/toggle.png) | 设置页「使用后保持拖动」的滑动开关图集。 |
-| [drop_down_list.png](textures/gui/widgets/drop_down_list.png) | 旧的合并[下拉图集](#下拉图集)，保留供仍按旧布局裁切的自定义包使用；内置屏幕已改用下列拆分图集。以 AE2 按钮底图为基础裁切、重排并加上箭头，按 CC BY-NC-SA 3.0 保留归属。 |
-| [dropdown_button.png](textures/gui/widgets/dropdown_button.png) | 下拉字段底图（256×256）；禁用、常态和悬停/按下帧位于 `[0,0,112,18]`、`[0,18,112,19]`、`[0,37,112,18]`。 |
-| [dropdown_menu_background.png](textures/gui/widgets/dropdown_menu_background.png) | 展开列表的底框与列表项状态图集（256×256）；菜单底框为 `[0,0,112,56]`，禁用、常态、悬停列表项为 `[4,64,104,18]`、`[4,82,104,18]`、`[4,100,104,18]`。 |
-| [dropdown_indicator_collapsed.png](textures/gui/widgets/dropdown_indicator_collapsed.png) / [dropdown_indicator_expanded.png](textures/gui/widgets/dropdown_indicator_expanded.png) | 字段右端的收起/展开箭头，各为 9×5，直接取完整图。 |
+| [drop_down_list.png](textures/gui/widgets/drop_down_list.png) | 语言、容器摆放和 UI 材质共用的[下拉图集](#下拉图集)，以 AE2 按钮底图为基础裁切、重排并加上箭头，按 CC BY-NC-SA 3.0 保留归属。 |
 | [scroll_thumb.png](textures/gui/storage/scroll_thumb.png) / [scroll_thumb_disabled.png](textures/gui/storage/scroll_thumb_disabled.png) | 原版 AE2 仓储终端的独立滑块（各 12×15），分别绑定 `thumb` 和 `thumbDisabled`。没有可滚动行时显示禁用贴图。 |
 | [fluid_slider_rail.png](textures/gui/fluid/fluid_slider_rail.png) | Modernity-GTNH-UI 的 82×18 流体数量滑轨，左/中/右分别裁切 `[1,7,1,4]`、`[2,7,1,4]`、`[80,7,1,4]`。 |
 | [fluid_slider_thumb.png](textures/gui/fluid/fluid_slider_thumb.png) | Modernity-GTNH-UI 的 5×18 流体数量滑块，完整裁切 `[0,0,5,18]`。 |
@@ -32,7 +29,7 @@
 | 部件 | PNG 源尺寸或裁切 `[x, y, 宽, 高]` | 游戏内 1× 尺寸 |
 |---|---|---|
 | 设置页背景 | [settings_background.png](textures/gui/settings/settings_background.png) 的 `[0, 0, 124, 82]`，四边各保留 4 px | 收起 124×133，展开时每行增加 19 px，四角和边框不缩放变形 |
-| 下拉字段及列表项 | [dropdown_button.png](textures/gui/widgets/dropdown_button.png)、[dropdown_menu_background.png](textures/gui/widgets/dropdown_menu_background.png) 与[收起箭头](textures/gui/widgets/dropdown_indicator_collapsed.png)/[展开箭头](textures/gui/widgets/dropdown_indicator_expanded.png)；各状态见[下拉图集](#下拉图集) | 字段宽 112 px、命中区高 20 px；列表项节距 19 px、底图高 18 px，超出四行可滚轮翻动 |
+| 下拉字段及列表项 | [drop_down_list.png](textures/gui/widgets/drop_down_list.png)；各状态见[下拉图集](#下拉图集) | 同宽 112 px；字段命中区高 20 px，列表行高 19 px，超出四行可滚轮翻动 |
 | 右上返回按钮 | [ae2_states.png](textures/gui/terminal/ae2_states.png)，底图源尺寸 18×20，悬停为 18×19 | 原尺寸绘制，悬停下移 1 px |
 | 左侧设置图标 | [ae2_states.png](textures/gui/terminal/ae2_states.png)，`[32, 64, 16, 16]` | 16×16 裁切，按可见像素居中 |
 | 使用后保持拖动 | [toggle.png](textures/gui/settings/toggle.png) 下半部：关闭 `[0,28,22,12]`、开启 `[0,40,22,12]`，对应的悬停态分别为 `[22,28,22,12]`、`[22,40,22,12]` | 原尺寸 22×12，靠左居中，文字在右，整行可点击 |
@@ -41,26 +38,26 @@
 
 ## 下拉图集
 
-以下尺寸均为 1× 像素。内置的默认包与 Modernity 暗色包使用同一组拆分下拉图集和裁切坐标；具体 `[x, y, 宽, 高]` 以[默认屏幕 JSON](screens/terminals/terminal.json#L54-L70)和 [Modernity 暗色屏幕 JSON](../../../modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json#L8-L24)为准。制作自定义包时仍须按所用 PNG 核对起点及边框。
+以下尺寸均为 1× 像素。两列裁切都保留完整的 **112 px** 宽度，不要切掉最右侧边框。具体 `[x, y, 宽, 高]` 以[默认屏幕 JSON](screens/terminals/terminal.json#L34-L47)和 [Modernity 暗色屏幕 JSON](../../../modernity_dark/assets/unknowninventoryterminal/screens/terminals/terminal.json#L2-L16)为准。两包的部分列表项裁切不同；制作时应按所用 PNG 核对起点及边框，不要直接套用另一包的裁切。
 
 ### 字段帧
 
-字段包括 `settingsDropDownClosed`（收起）和 `settingsDropDownOpen`（展开）。无后缀是普通态，两个键名分别加上 `Disabled`、`Hover`、`Pressed` 可指定禁用、悬停、按下态，共八帧。两种方向共用底图帧：禁用为 `[0,0,112,18]`，常态为 `[0,18,112,19]`，悬停与按下为 `[0,37,112,18]`。
+字段包括 `settingsDropDownClosed`（收起，内置图集左列）和 `settingsDropDownOpen`（展开，右列）。无后缀是普通态，两个键名分别加上 `Disabled`、`Hover`、`Pressed` 可指定禁用、悬停、按下态，共八帧。
 
-字段按底边对齐，文字跟随底图下移，点击区域始终是 112×20。收起/展开箭头由 `settingsDropDownIndicatorCollapsed`、`settingsDropDownIndicatorExpanded` 两个独立的 9×5 图块绘制在字段右端（箭头左缘距字段右缘 18 px、垂直居中），不包含在 `dropdown_button.png` 的帧内。自定义时直接替换这两个箭头图块，或改 JSON 中的裁切与路径；不要再把箭头画进字段底图。
+字段按底边对齐，文字跟随底图下移，点击区域始终是 112×20。**把箭头画进字段帧**，收起朝下、展开朝上；参考内置箭头的位置，别与文字重叠。游戏只会给识别出的内置箭头像素换成当前文字颜色；自绘箭头按 PNG 原样显示，请给各状态选好颜色。
 
 ### 列表项帧
 
-列表项点击节距为 **19 px**，底图显示高度为 **18 px**，内置帧均使用 `border: 2`。列表项从 `dropdown_menu_background.png` 的 104×18 裁切按左右各内缩 4 px 绘制，展开菜单底板使用同图的 112×56 裁切。在行内按下后，按住并移出该行时使用 `settingsOptionPressed`，仍在该行时使用 `settingsOptionPressedHover`，两者不要误换。裁切应保留各状态自己的上、下及两侧边框，点击范围不随底图状态变化。
+列表项行高固定 **19 px**，内置帧均使用 `border: 2`。在行内按下后，按住并移出该行时使用 `settingsOptionPressed`，仍在该行时使用 `settingsOptionPressedHover`，两者不要误换。裁切应保留各状态自己的上、下及两侧边框。**不要按 19 px 行高强行裁图**：源裁切和显示行高是两个概念，点击范围不随底图和文字的下移变化。内置图集的选项裁切包含完整的上下边框，行高仍为 19 px：默认包常态行高 20 px，相邻常态行共用 1 px 边框且末行保留完整底边，悬停、按下与选中态保持各自的下沉空隙。
 
 | `images` 键 | 状态 |
 |---|---|
-| `settingsOption` | 普通 `[4,82,104,18]` |
-| `settingsOptionDisabled` | 禁用 `[4,64,104,18]` |
-| `settingsOptionHover` | 悬停 `[4,100,104,18]` |
-| `settingsOptionSelected` | 当前选中；静止时复用普通帧绘制 |
-| `settingsOptionPressed` | 按住，指针已移出该行 `[4,100,104,18]` |
-| `settingsOptionPressedHover` | 按住，指针仍在该行 `[4,100,104,18]` |
+| `settingsOption` | 普通 |
+| `settingsOptionDisabled` | 禁用 |
+| `settingsOptionHover` | 悬停 |
+| `settingsOptionSelected` | 当前选中 |
+| `settingsOptionPressed` | 按住，指针已移出该行 |
+| `settingsOptionPressedHover` | 按住，指针仍在该行 |
 
 ## 替换或拆分图集
 
