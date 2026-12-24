@@ -12,7 +12,7 @@
    - 统一版本源为 `src/Directory.Build.props` 中的 `<Version>`（插件与 Core 程序集及加载日志均由其生成）。
    - 同步更新 `docs/CHANGELOG.md`（新增对应版本记录）；如 `README.md` 中的版本标题需同步，一并更新。
 6. **GitHub Actions 自动公开发布 Release**：
-   - 推送版本变更到 `master` 或推送 `v<a.b.c>` 标签后（亦可在 Actions 页面通过 `workflow_dispatch` 手动触发或对已有版本补跑），由 `.github/workflows/release.yml` 在具备游戏依赖的 Windows 自助 Runner 上自动运行 `.\scripts\Build.ps1` 与 `.\scripts\Package.ps1`，再通过 `.\scripts\Publish-GitHubRelease.ps1` 直接创建或更新公开的 GitHub Release（`draft=false`，无需预填草稿或人工点击发布）。
+   - 推送版本变更到 `master` 或推送 `v<a.b.c>` 标签后（亦可在 Actions 页面通过 `workflow_dispatch` 手动触发或对已有版本补跑），由 `.github/workflows/release.yml` 在具备游戏依赖的 Windows 自助 Runner 上自动运行 `.\scripts\Build.ps1` 与 `.\scripts\Package.ps1`，再通过 `.\scripts\Publish-GitHubRelease.ps1` 直接创建或更新公开的 GitHub Release。
    - Release 元数据与附件由发布脚本统一生成并校验：`Tag` 为 `v<a.b.c>`，`Release title` 为 `Unknown Inventory Terminal v<a.b.c>`，`Release notes` 取自 `docs/CHANGELOG.md` 中对应版本的更新记录正文，并上传 `dist/UnknownInventoryTerminal-<a.b.c>.zip`。
    - 本机无 GitHub 凭据、未推送至远端或 Runner 尚未就绪时，不得声称 GitHub Actions 已运行或 Release 已发布；应在回复中如实说明远端验证或补跑方式。
 7. **修改版本号后的推送前准备与自动推送**：
