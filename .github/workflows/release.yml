@@ -1,0 +1,138 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '指定要构建并发布的版本标签（如 v0.7.1）；留空则读取当前 src/Directory.Build.props 版本并自动匹配同名标签'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-target:
+    name: Resolve release target
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      should_publish: ${{ steps.resolve.outputs.should_publish }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      target_sha: ${{ steps.resolve.outputs.target_sha }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Test release publisher script
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:GITHUB_WORKSPACE/tests/PublishGitHubRelease.Tests.ps1"
+
+      - name: Resolve version and commit target
+        id: resolve
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GIT_REF: ${{ github.ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TAG: ${{ inputs.tag || '' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:GITHUB_WORKSPACE/scripts/Publish-GitHubRelease.ps1" `
+            -ResolveTarget `
+            -WriteGitHubOutput `
+            -EventName $env:EVENT_NAME `
+            -GitRef $env:GIT_REF `
+            -BeforeSha $env:BEFORE_SHA `
+            -InputTag $env:INPUT_TAG
+
+  publish-release:
+    name: Build and publish public GitHub Release
+    needs: resolve-target
+    if: needs.resolve-target.outputs.should_publish == 'true'
+    permissions:
+      contents: write
+    # Plugin compilation references local Casualties: Unknown game assemblies, BepInEx 5,
+    # and CUCoreLib.dll, which are not distributed on GitHub-hosted runners.
+    runs-on: ${{ fromJSON(vars.UIT_RUNNER_LABELS || '["self-hosted", "windows", "x64"]') }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          clean: true
+
+      - name: Test release publisher script
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:GITHUB_WORKSPACE/tests/PublishGitHubRelease.Tests.ps1"
+
+      - name: Build, test, package, and publish public Release
+        shell: pwsh
+        env:
+          ACTIONS_UIT_GAME_ROOT: ${{ vars.UIT_GAME_ROOT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          TARGET_SHA: ${{ needs.resolve-target.outputs.target_sha }}
+          EXPECTED_VERSION: ${{ needs.resolve-target.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & git -C $env:GITHUB_WORKSPACE fetch --tags --force
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to synchronize Git tags.' }
+          & git -C $env:GITHUB_WORKSPACE worktree prune
+
+          $gameRoot = (& "$env:GITHUB_WORKSPACE/scripts/Publish-GitHubRelease.ps1" -ResolveGameRoot | Select-Object -Last 1).Trim()
+          Write-Output "Using GameRoot: $gameRoot"
+
+          $headSha = (& git -C $env:GITHUB_WORKSPACE rev-parse HEAD).Trim().ToLowerInvariant()
+          $targetSha = $env:TARGET_SHA.Trim().ToLowerInvariant()
+          $tempWorktree = $null
+          $buildRoot = $env:GITHUB_WORKSPACE
+
+          try {
+            if ($targetSha -ne $headSha) {
+              $tempBase = if (-not [string]::IsNullOrWhiteSpace($env:RUNNER_TEMP)) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
+              $tempWorktree = Join-Path $tempBase ('uit-release-worktree-' + [guid]::NewGuid().ToString('N'))
+              & git -C $env:GITHUB_WORKSPACE worktree add --detach $tempWorktree $targetSha
+              if ($LASTEXITCODE -ne 0) { throw "Could not check out target commit $targetSha into temporary worktree." }
+              $buildRoot = $tempWorktree
+            }
+
+            & (Join-Path $buildRoot 'scripts/Build.ps1') -GameRoot $gameRoot
+            if ($LASTEXITCODE -ne 0) { throw 'Build or tests failed.' }
+
+            & (Join-Path $buildRoot 'scripts/Package.ps1') -GameRoot $gameRoot
+            if ($LASTEXITCODE -ne 0) { throw 'Release packaging failed.' }
+
+            & "$env:GITHUB_WORKSPACE/scripts/Publish-GitHubRelease.ps1" `
+              -ProjectRoot $buildRoot `
+              -Target $targetSha `
+              -ExpectedVersion $env:EXPECTED_VERSION
+          } finally {
+            if ($null -ne $tempWorktree) {
+              & git -C $env:GITHUB_WORKSPACE worktree remove --force $tempWorktree 2>$null
+              if (Test-Path -LiteralPath $tempWorktree) {
+                Remove-Item -LiteralPath $tempWorktree -Recurse -Force -ErrorAction SilentlyContinue
+              }
+              & git -C $env:GITHUB_WORKSPACE worktree prune 2>$null
+            }
+          }

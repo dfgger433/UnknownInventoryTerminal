@@ -40,6 +40,22 @@ Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生
 
 每交付一次兼容更新，按语义版本规则更新[版本配置](src/Directory.Build.props)并同步[更新记录](docs/CHANGELOG.md)；日常修复通常递增补丁位（例如 `0.4.1` → `0.4.2`），功能或兼容性边界发生阶段性变化时再递增次版本号。同一版本的重复测试构建不加版；插件加载日志与两个 DLL 使用同一版本源。
 
+### GitHub Actions 自动发布
+
+[发布工作流](.github/workflows/release.yml)支持以下三种触发方式：
+
+1. 推送 `v*.*.*` 版本标签（例如 `v0.7.1`）；
+2. 推送到 `master` 分支且 [`src/Directory.Build.props`](src/Directory.Build.props) 中的 `<Version>` 发生变化；
+3. 在 GitHub Actions 页面手动运行 `Release` 工作流（`workflow_dispatch`，留空即按当前版本源匹配同名标签，也可填入如 `v0.7.1` 对既有版本补跑）。
+
+触发发布时，工作流依次执行 [`scripts/Build.ps1`](scripts/Build.ps1)（Release 构建、单元测试与输入门测试）、[`scripts/Package.ps1`](scripts/Package.ps1)（打包 `dist/UnknownInventoryTerminal-<版本>.zip`）与 [`scripts/Publish-GitHubRelease.ps1`](scripts/Publish-GitHubRelease.ps1)，使用仓库内置 `GITHUB_TOKEN`（`contents: write`）通过 GitHub REST API 直接创建或更新**公开**的 GitHub Release（`draft=false`、`prerelease=false`）：标签为 `v<版本>`，标题为 `Unknown Inventory Terminal v<版本>`，正文取自 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 中对应版本的条目，并上传 `dist/UnknownInventoryTerminal-<版本>.zip`（重跑会原地更新说明与同名附件）。
+
+由于插件编译依赖本机安装的 Casualties: Unknown 游戏程序集、BepInEx 5 与 `CUCoreLib.dll`（GitHub 托管 Runner 不含这些外部二进制），构建与发布作业默认运行在 `[self-hosted, windows, x64]` 自助 Runner 上：
+
+- **Runner 标签**：在已安装游戏依赖、PowerShell 7 与 .NET SDK 的 Windows 机器上为仓库注册 x64 自助 Runner 即可匹配默认标签；如需指定自定义标签组，可在仓库 Actions 变量 `UIT_RUNNER_LABELS` 中配置 JSON 数组（例如 `["self-hosted","windows","x64","uit-release"]`）。
+- **游戏目录**：可通过仓库 Actions 变量或 Runner 环境变量 `UIT_GAME_ROOT` 显式指定游戏根目录（例如 `D:\stam\steamapps\common\Casualties Unknown`）；未设置时脚本会自动检查工作区上层目录及本机 Steam 库路径。
+- **离线预检**：本地可运行 `pwsh -File .\scripts\Publish-GitHubRelease.ps1 -PrepareOnly` 校验当前版本的标签、标题、更新说明与 `dist` 发布压缩包。公开分发前仍请核对下方的[许可审计与发布清单](docs/LICENSE-AUDIT.md)。
+
 ## 安装
 
 关闭游戏后运行：
