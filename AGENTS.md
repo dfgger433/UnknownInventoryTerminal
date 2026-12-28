@@ -14,8 +14,11 @@
 6. **GitHub Actions 自动公开发布 Release**：
    - 推送版本变更到 `master` 或推送 `v<a.b.c>` 标签后（亦可在 Actions 页面通过 `workflow_dispatch` 手动触发或对已有版本补跑），由 `.github/workflows/release.yml` 在具备游戏依赖的 Windows 自助 Runner 上自动运行 `.\scripts\Build.ps1` 与 `.\scripts\Package.ps1`，再通过 `.\scripts\Publish-GitHubRelease.ps1` 直接创建或更新公开的 GitHub Release。
    - Release 元数据与附件由发布脚本统一生成并校验：`Tag` 为 `v<a.b.c>`，`Release title` 为 `Unknown Inventory Terminal v<a.b.c>`，`Release notes` 取自 `docs/CHANGELOG.md` 中对应版本的更新记录正文，并上传 `dist/UnknownInventoryTerminal-<a.b.c>.zip`。
-   - 本机无 GitHub 凭据、未推送至远端或 Runner 尚未就绪时，不得声称 GitHub Actions 已运行或 Release 已发布；应在回复中如实说明远端验证或补跑方式。
-7. **修改版本号后的推送前准备与自动推送**：
-   - 运行 `.\scripts\Build.ps1` 完成 Release 构建、单元测试与输入门测试，并运行 `.\scripts\Package.ps1`（可配合 `.\scripts\Publish-GitHubRelease.ps1 -PrepareOnly` 离线核对 Release 元数据与发布包）。
-   - 检查 `git status` 与 `git diff`，确认没有无关改动或临时产物混入，完成规范的本地 `git commit`（如需发布标签，一并核对或创建对应的 `v<a.b.c>` 标签）。
-   - 条件允许时优先自动推送到远端（如 `git push` 及对应标签，触发 GitHub Actions 自动创建并公开 Release）；若受网络、权限、环境限制或存在未确认的无关改动无法自动推送，则保留已就绪的本地提交，并在回复中明确说明推送前准备已完成及未推送的原因。
+   - 以远端 Actions 和公开 Release 页面为准确认发布结果。无法查询、工作流仍在排队或发布失败时，如实报告当前状态及补跑方式。
+7. **版本发布前验证**：运行 `./scripts/Build.ps1` 完成 Release 构建、单元测试与输入门测试，再运行 `./scripts/Package.ps1` 生成发布包。可用 `./scripts/Publish-GitHubRelease.ps1 -PrepareOnly` 离线核对 Release 元数据与发布包。核对 `v<a.b.c>` 标签指向对应的版本提交。
+
+## 任务完成后的自动提交、推送与发布
+
+1. **提交**：任务改动完成并通过适用检查后，检查 `git status` 与 `git diff`，仅暂存任务相关文件，然后自动创建本地提交。文档任务同样适用。
+2. **推送**：使用普通推送将待交付的全部提交及对应的待发布标签推送到约定远端，版本发布使用 `origin/master` 和对应的 `v<a.b.c>` 标签。推送后用 `git ls-remote` 核对远端分支和标签。不得仅以本地交付为由跳过推送。遇到网络、权限、分支保护或未确认的提交等实际阻碍时，保留本地提交并报告未推送的对象与具体原因。
+3. **公开发布**：符合版本发布条件的推送由 GitHub Actions 自动创建或更新公开 Release。推送后检查工作流结果、版本标签和 ZIP 附件。若标签已在远端但发布未完成，可通过 `workflow_dispatch` 选择该标签补跑。仅文档修改或重复构建且没有待发布版本时，只提交并推送，不另建版本标签或 Release。
