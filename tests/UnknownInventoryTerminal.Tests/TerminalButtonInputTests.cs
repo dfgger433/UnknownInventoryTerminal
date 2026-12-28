@@ -37,7 +37,7 @@ public sealed class TerminalButtonInputTests
     [TestMethod]
     [DataRow((int)TerminalHeight.Small)]
     [DataRow((int)TerminalHeight.Full)]
-    public void BrowseButtonSitsBelowSortOnlyWhenAvailable(int height)
+    public void BrowseButtonFollowsSettingsAndReservesItsSlotEvenWhenDisabled(int height)
     {
         var layout = new Ae2TerminalLayout(1920, 1080, (TerminalHeight)height);
         var (sx, sy) = TerminalButtonInput.Origin(TerminalButton.Sort, browseAvailable: true);
@@ -46,12 +46,12 @@ public sealed class TerminalButtonInputTests
 
         var (bx, by) = TerminalButtonInput.Origin(TerminalButton.Browse, browseAvailable: true);
         bx.Should().Be(Ae2TerminalLayout.ToolbarX);
-        by.Should().Be(Ae2TerminalLayout.ToolbarY(1));
+        by.Should().Be(Ae2TerminalLayout.ToolbarY(4));
 
         var browseX = layout.Left + (bx + 1) * layout.Scale;
         var browseY = layout.Top + (by + 1) * layout.Scale;
-        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: false).Should().Be(TerminalButton.Direction);
-        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true).Should().Be(TerminalButton.Direction);
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: false).Should().Be(TerminalButton.None);
+        TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true).Should().Be(TerminalButton.Return);
         TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true, browseAvailable: true).Should().Be(TerminalButton.Browse);
         TerminalButtonInput.HitTest(layout, browseX, browseY, canReturn: true, browseAvailable: true, canChangeBrowse: false)
             .Should().Be(TerminalButton.None);
@@ -59,10 +59,10 @@ public sealed class TerminalButtonInputTests
         var expectedOrder = new[]
         {
             TerminalButton.Sort,
-            TerminalButton.Browse,
             TerminalButton.Direction,
             TerminalButton.Style,
             TerminalButton.Settings,
+            TerminalButton.Browse,
             TerminalButton.Return
         };
         for (var i = 0; i < expectedOrder.Length; i++)
@@ -77,6 +77,27 @@ public sealed class TerminalButtonInputTests
             var expectedWhenDisabled = expectedOrder[i] == TerminalButton.Browse ? TerminalButton.None : expectedOrder[i];
             TerminalButtonInput.HitTest(layout, screenX, screenY, canReturn: true, browseAvailable: true, canChangeBrowse: false)
                 .Should().Be(expectedWhenDisabled);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(640, 480)]
+    [DataRow(1921, 1081)]
+    public void FifthSlotClickShowsPatternsThenStorageThenRestoresMixedView(int width, int height)
+    {
+        var layout = new Ae2TerminalLayout(width, height, TerminalHeight.Small);
+        var input = new TerminalButtonInput();
+        var mode = TerminalBrowseMode.StoredAndCraftable;
+        foreach (var expected in new[] { TerminalBrowseMode.Craftable, TerminalBrowseMode.Stored, TerminalBrowseMode.StoredAndCraftable })
+        {
+            var hit = TerminalButtonInput.HitTest(layout, layout.Left + 17 * layout.Scale, layout.Top + 101 * layout.Scale,
+                canReturn: false, browseAvailable: true);
+            hit.Should().Be(TerminalButton.Browse);
+            input.Press(hit, 0).Should().BeTrue();
+            input.Release(hit, 0).Should().Be(TerminalButton.Browse);
+            input.Release(hit, 0).Should().Be(TerminalButton.None);
+            mode = BrowseProjection.Next(mode);
+            mode.Should().Be(expected);
         }
     }
 

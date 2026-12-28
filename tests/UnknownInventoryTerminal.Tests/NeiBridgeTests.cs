@@ -26,6 +26,22 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
+        public void IncompatibleProviderKeepsTheSlotUntilRemovedAndCanBeReplaced()
+        {
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new IncompatibleProvider();
+            Assert.IsFalse(NeiBridge.IsAvailable(_log));
+            Assert.IsTrue(NeiBridge.HasProvider);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(new NeiWindow());
+            Assert.IsTrue(NeiBridge.IsAvailable(_log));
+            Assert.IsTrue(NeiBridge.HasProvider);
+            Chainloader.PluginInfos.Remove(Guid);
+            Assert.IsFalse(NeiBridge.IsAvailable(_log));
+            Assert.IsFalse(NeiBridge.HasProvider);
+        }
+
+        private sealed class IncompatibleProvider : BepInEx.BaseUnityPlugin;
+
+        [TestMethod]
         public void NewProviderExposesOnlyResolvedPatternsAndDispatchesTypedIds()
         {
             Assert.IsFalse(NeiBridge.IsAvailable(_log));
@@ -73,6 +89,18 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
+        public void MissingLanguageSettingsDoNotDiscardResolvedPatterns()
+        {
+            var provider = new Provider(new NeiWindow()) { LanguageReady = false };
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            var entries = NeiBridge.TryQueryCraftables(_log, "", false)!;
+            Assert.HasCount(2, entries);
+            Assert.IsNull(entries[0].BadgeText);
+            provider.LanguageReady = true;
+            Assert.AreEqual("合成", NeiBridge.TryQueryCraftables(_log, "", false)![0].BadgeText);
+        }
+
+        [TestMethod]
         public void SameDescriptionQuerySeesNewlyIndexedDetails()
         {
             var window = new NeiWindow();
@@ -110,7 +138,8 @@ namespace NotEnoughItems
     {
         private readonly NeiWindow _window = window;
         internal PinyinSearch Pinyin { get; } = new();
-        internal bool Chinese => true;
+        internal bool LanguageReady { get; set; } = true;
+        internal bool Chinese => LanguageReady ? true : throw new InvalidOperationException("Language not initialized");
     }
 
     internal sealed class NeiWindow

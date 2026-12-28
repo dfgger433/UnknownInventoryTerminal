@@ -13,9 +13,9 @@ public sealed class BrowseProjectionTests
     [TestMethod]
     public void BrowseModeCyclesThroughTheThreeRequestedViews()
     {
-        BrowseProjection.Next(TerminalBrowseMode.StoredAndCraftable).Should().Be(TerminalBrowseMode.Stored);
-        BrowseProjection.Next(TerminalBrowseMode.Stored).Should().Be(TerminalBrowseMode.Craftable);
-        BrowseProjection.Next(TerminalBrowseMode.Craftable).Should().Be(TerminalBrowseMode.StoredAndCraftable);
+        BrowseProjection.Next(TerminalBrowseMode.StoredAndCraftable).Should().Be(TerminalBrowseMode.Craftable);
+        BrowseProjection.Next(TerminalBrowseMode.Craftable).Should().Be(TerminalBrowseMode.Stored);
+        BrowseProjection.Next(TerminalBrowseMode.Stored).Should().Be(TerminalBrowseMode.StoredAndCraftable);
     }
 
     [TestMethod]

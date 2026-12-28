@@ -39,4 +39,13 @@ foreach ($language in Get-ChildItem -LiteralPath $sourceLanguages -Filter '*.jso
     New-Item -ItemType Directory -Path $destinationLanguages -Force | Out-Null
     Copy-Item -LiteralPath $language.FullName -Destination $destination
 }
-Write-Output "Installed in $destinationDir"
+foreach ($name in 'UnknownInventoryTerminal.dll', 'UnknownInventoryTerminal.Core.dll') {
+    $installed = Join-Path $destinationDir $name
+    $hash = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
+    if ($hash -ne (Get-FileHash -LiteralPath (Join-Path $sourceDir $name) -Algorithm SHA256).Hash) {
+        throw "Installed file differs from the build: $installed"
+    }
+    $version = [Reflection.AssemblyName]::GetAssemblyName($installed).Version
+    Write-Output "Verified $name $version SHA256=$hash"
+}
+Write-Output "Installed in $destinationDir. Start the game and check the loaded version in BepInEx/LogOutput.log."

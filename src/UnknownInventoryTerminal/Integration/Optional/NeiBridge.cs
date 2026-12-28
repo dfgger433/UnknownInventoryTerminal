@@ -20,6 +20,9 @@ namespace UnknownInventoryTerminal
         private static string? _bindingFailure;
         private static bool _warned;
 
+        // A provider with an incompatible query should still have a visible, disabled control.
+        internal static bool HasProvider => _providerInstance != null;
+
         // Resolve lazily so a provider loaded after this plugin can still supply craftable patterns.
         internal static bool IsAvailable(ManualLogSource log)
         {
@@ -281,9 +284,17 @@ namespace UnknownInventoryTerminal
             private string? ReadBadge()
             {
                 if (_neiTextGet == null || _chineseGetter == null) return null;
-                var chinese = _chineseGetter.Invoke(_plugin, null) is true;
-                var text = _neiTextGet.Invoke(null, new object[] { "order.craft_badge", chinese, Array.Empty<object>() }) as string;
-                return string.IsNullOrWhiteSpace(text) ? null : text;
+                try
+                {
+                    var chinese = _chineseGetter.Invoke(_plugin, null) is true;
+                    var text = _neiTextGet.Invoke(null, new object[] { "order.craft_badge", chinese, Array.Empty<object>() }) as string;
+                    return string.IsNullOrWhiteSpace(text) ? null : text;
+                }
+                catch (TargetInvocationException)
+                {
+                    // NEI's language settings may not be initialized yet. Keep the queried rows.
+                    return null;
+                }
             }
 
             private static string StripPrefix(string outputId)
