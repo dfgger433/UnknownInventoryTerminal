@@ -20,9 +20,6 @@ namespace UnknownInventoryTerminal
         private static string? _bindingFailure;
         private static bool _warned;
 
-        // A provider with an incompatible query should still have a visible, disabled control.
-        internal static bool HasProvider => _providerInstance != null;
-
         // Resolve lazily so a provider loaded after this plugin can still supply craftable patterns.
         internal static bool IsAvailable(ManualLogSource log)
         {
@@ -39,14 +36,6 @@ namespace UnknownInventoryTerminal
         {
             try { return Resolve()?.IsModalOpen() == true; }
             catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); return false; }
-        }
-
-        // Artwork is optional independently of the pattern query. NEI owns the texture and
-        // resolves it through its active resource pack; do not copy or dispose of it here.
-        internal static Texture2D? TryGetPatternIcon(bool encoded)
-        {
-            try { return Resolve()?.PatternIcon(encoded); }
-            catch (Exception) { return null; } // Keep the terminal's own browse glyph as a fallback.
         }
 
         // Delegates craftable resolution, search filtering, and ordering directly to NEI's OrderPatternQuery.
@@ -136,7 +125,6 @@ namespace UnknownInventoryTerminal
             private readonly MethodInfo _rowOutputId, _rowDisplayName, _rowIsLiquid, _rowIsCraftable, _rowRecipe, _recipeName;
             private readonly MethodInfo _tryGetItem, _icon, _color;
             private readonly MethodInfo? _pinyinGetter, _chineseGetter, _neiTextGet, _readDescription, _openLocalLibrary;
-            private readonly Func<string, Texture2D?>? _patternIcon;
             private readonly OrderRows _orderRows;
             private readonly Func<string, string>? _sourceName;
 
@@ -201,14 +189,7 @@ namespace UnknownInventoryTerminal
                 var textType = assembly.GetType("NotEnoughItems.NeiText", throwOnError: false);
                 _neiTextGet = textType?.GetMethod("Get", AnyStatic, null,
                     new[] { typeof(string), typeof(bool), typeof(object[]) }, null);
-                var cropFrame = assembly.GetType("NotEnoughItems.NeiSkin")?.GetMethod("CropFrame", AnyStatic, null,
-                    new[] { typeof(string) }, null);
-                if (cropFrame?.ReturnType == typeof(Texture2D) && !cropFrame.ContainsGenericParameters &&
-                    Delegate.CreateDelegate(typeof(Func<string, Texture2D>), cropFrame, throwOnBindFailure: false) is Func<string, Texture2D?> icon)
-                    _patternIcon = icon;
             }
-
-            internal Texture2D? PatternIcon(bool encoded) => _patternIcon?.Invoke(encoded ? "order_pattern_encoded" : "order_pattern");
 
             internal bool IsModalOpen()
             {

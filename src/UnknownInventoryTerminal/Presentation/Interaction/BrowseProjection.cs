@@ -25,8 +25,8 @@ namespace UnknownInventoryTerminal
     {
         internal static TerminalBrowseMode Next(TerminalBrowseMode mode) => mode switch
         {
-            TerminalBrowseMode.StoredAndCraftable => TerminalBrowseMode.Craftable,
-            TerminalBrowseMode.Craftable => TerminalBrowseMode.Stored,
+            TerminalBrowseMode.StoredAndCraftable => TerminalBrowseMode.Stored,
+            TerminalBrowseMode.Stored => TerminalBrowseMode.Craftable,
             _ => TerminalBrowseMode.StoredAndCraftable
         };
 

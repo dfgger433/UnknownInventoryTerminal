@@ -17,7 +17,7 @@ namespace UnknownInventoryTerminal
         private readonly Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> _publishNativeEntries;
         private TerminalBrowseMode _browseMode;
         private IReadOnlyList<CraftableEntry>? _craftables;
-        private bool _browseVisible, _browseAvailable;
+        private bool _browseAvailable;
         private bool CanChangeBrowse => _browseAvailable && !BlocksInventoryInput && !Plugin.FluidBlocksInput &&
             PlayerCamera.main && !PlayerCamera.main.dragItem && GamePatches.PendingDragItem(PlayerCamera.main, out _, out _) is null;
         private bool _rulesAvailable;
@@ -78,7 +78,7 @@ namespace UnknownInventoryTerminal
             _snapshot = Array.Empty<InventoryEntry>();
             _rows = Array.Empty<InventoryRow>();
             _craftables = null;
-            _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode, _browseVisible);
+            _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode, _browseAvailable);
             HasSnapshot = false;
         }
 
@@ -107,7 +107,7 @@ namespace UnknownInventoryTerminal
             var topLeft = new Vector2(pointer.x, Screen.height - pointer.y);
             var local = (topLeft - SettingsBounds.position) / _layout.Scale;
             var hit = SettingsOpen ? TerminalButtonInput.SettingsHitTest(local.x, local.y) :
-                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseVisible, CanChangeBrowse);
+                TerminalButtonInput.HitTest(_layout, topLeft.x, topLeft.y, _canReturn(), _browseAvailable, CanChangeBrowse);
             for (var button = 0; button <= 1; button++)
             {
                 if (Input.GetMouseButtonDown(button) && _buttons.Press(hit, button)) Plugin.ReleaseSearchFocus();
@@ -164,7 +164,6 @@ namespace UnknownInventoryTerminal
             try
             {
                 _browseAvailable = NeiBridge.IsAvailable(Plugin.Log);
-                _browseVisible = NeiBridge.HasProvider;
                 UpdateSortAvailability();
                 if (!_browseAvailable) _browseMode = TerminalBrowseMode.StoredAndCraftable;
                 _snapshot = _capture();
@@ -176,8 +175,7 @@ namespace UnknownInventoryTerminal
                 HasSnapshot = false;
                 _snapshot = Array.Empty<InventoryEntry>();
                 _rows = Array.Empty<InventoryRow>();
-                _craftables = null;
-                _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode, _browseVisible);
+                _publishNativeEntries(Array.Empty<InventoryEntry>(), _craftables, _browseMode, _browseAvailable);
                 _lastQuery = SearchApi.Query;
                 _status = TerminalText.Get("terminal.unavailable");
                 _report(ex);
@@ -193,7 +191,7 @@ namespace UnknownInventoryTerminal
             _rows = InventoryProjection.Build(_snapshot, InventoryViewMode.Merged, SearchApi.Matchers, _lastQuery);
             ConfigureNativePanel();
             var entries = _rows.SelectMany(row => row.Instances).ToArray();
-            _publishNativeEntries(entries, _craftables, _browseMode, _browseVisible);
+            _publishNativeEntries(entries, _craftables, _browseMode, _browseAvailable);
             if (_browseMode == TerminalBrowseMode.Craftable)
             {
                 _status = _craftables == null ? TerminalText.Get("inventory.recipesUnavailable") :
@@ -226,19 +224,14 @@ namespace UnknownInventoryTerminal
         internal void DrawInventoryChrome(NativeTerminalChrome chrome)
         {
             if (!Visible || SettingsOpen || CloseRequested) return;
-            chrome.DrawHeader(_layout, _status, BlocksInventoryInput, _browseVisible);
+            chrome.DrawHeader(_layout, _status, BlocksInventoryInput, _browseAvailable);
             Draw(TerminalButton.Close, Ae2Image.Close, "terminal.close", "X", hintBelow: true);
             var sort = TerminalSortModes.Appearance(_sortMode);
             Draw(TerminalButton.Sort, sort.Icon, sort.HintKey, sort.Fallback);
-            var browseHint = _browseAvailable
-                ? TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode))
-                : TerminalText.Get("inventory.recipesUnavailable");
-            var patternIcon = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
-                ? NeiBridge.TryGetPatternIcon(encoded: _browseMode == TerminalBrowseMode.Craftable) : null;
-            var browseFocus = _browseMode == TerminalBrowseMode.Craftable ? TerminalButton.Browse : TerminalButton.None;
-            chrome.DrawButton(TerminalButton.Browse, browseFocus, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
+            var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
+            chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                visible: _browseVisible, enabled: CanChangeBrowse, patternIcon: patternIcon);
+                visible: _browseAvailable, enabled: CanChangeBrowse);
             var directionHint = _sortMode == TerminalSortMode.Rules && _browseMode != TerminalBrowseMode.Craftable
                 ? (_descending ? "terminal.sortRules.forward" : "terminal.sortRules.reverse")
                 : (_descending ? "terminal.sortAscending" : "terminal.sortDescending");
