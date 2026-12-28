@@ -55,6 +55,24 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
+        public void OptionalArtworkUsesNeiPatternStatesWithoutAffectingBrowseAvailability()
+        {
+            Assert.IsNull(NeiBridge.TryGetPatternIcon(encoded: false));
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(new NeiWindow());
+
+            Assert.AreSame(NeiSkin.Blank, NeiBridge.TryGetPatternIcon(encoded: false));
+            Assert.AreSame(NeiSkin.Encoded, NeiBridge.TryGetPatternIcon(encoded: true));
+            try
+            {
+                NeiSkin.HasArtwork = false;
+                Assert.IsNull(NeiBridge.TryGetPatternIcon(encoded: true));
+                Assert.IsTrue(NeiBridge.IsAvailable(_log));
+                Assert.HasCount(2, NeiBridge.TryQueryCraftables(_log, "", false)!);
+            }
+            finally { NeiSkin.HasArtwork = true; }
+        }
+
+        [TestMethod]
         public void SameDescriptionQuerySeesNewlyIndexedDetails()
         {
             var window = new NeiWindow();
@@ -82,6 +100,7 @@ namespace UnknownInventoryTerminal.Tests
 namespace UnityEngine
 {
     internal sealed class Sprite;
+    internal sealed class Texture2D;
 }
 
 // Structural doubles for the optional provider. Deliberately keep the same private reflection surface.
@@ -206,5 +225,17 @@ namespace NotEnoughItems
     internal static class NeiText
     {
         internal static string Get(string key, bool chinese, params object[] args) => chinese ? "合成" : "Craft";
+    }
+
+    internal static class NeiSkin
+    {
+        internal static readonly Texture2D Blank = new(), Encoded = new();
+        internal static bool HasArtwork = true;
+        private static Texture2D? CropFrame(string name) => HasArtwork ? name switch
+        {
+            "order_pattern" => Blank,
+            "order_pattern_encoded" => Encoded,
+            _ => null
+        } : null;
     }
 }

@@ -110,7 +110,7 @@ namespace UnknownInventoryTerminal
         }
 
         internal void DrawButton(TerminalButton button, TerminalButton focused, TerminalButton pressed, Ae2Image? icon, string hint, string fallback,
-            bool visible = true, bool hintBelow = false, bool enabled = true)
+            bool visible = true, bool hintBelow = false, bool enabled = true, Texture2D? patternIcon = null)
         {
             ref var visual = ref _buttons[(int)button];
             if (!visible)
@@ -127,10 +127,30 @@ namespace UnknownInventoryTerminal
             var (x, y) = TerminalButtonInput.Origin(button, _browseAvailable);
             var hit = Area(x, y, Ae2TerminalLayout.ButtonWidth, Ae2TerminalLayout.ButtonHeight);
             var hovered = hit.Contains(_pointer);
-            var iconVisible = _skin.ApplyToolbarFace(visual.Face, visual.Icon, hit.position, icon, _layout.Scale,
+            var usePatternIcon = patternIcon != null && patternIcon.width == 16 && patternIcon.height == 16;
+            var iconVisible = _skin.ApplyToolbarFace(visual.Face, visual.Icon, hit.position, usePatternIcon ? null : icon, _layout.Scale,
                 hovered, focused == button, pressed == button, enabled);
-            visual.Fallback.gameObject.SetActive(!iconVisible);
-            if (!iconVisible)
+            if (usePatternIcon)
+            {
+                var glyph = visual.PatternIcon ??= NativeFlatInventoryPanel.Add(visual.Face.transform, "NEI pattern", typeof(RawImage))
+                    .GetComponent<RawImage>();
+                glyph.raycastTarget = false;
+                glyph.texture = patternIcon;
+                glyph.color = enabled ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+                var scale = _layout.Scale;
+                var size = visual.Face.rectTransform.sizeDelta / scale;
+                var (gx, gy) = Ae2ToolbarAppearance.CenterIcon((0, 0, 16, 16), (int)size.x, (int)size.y, scale);
+                NativeFlatInventoryPanel.Position(glyph.rectTransform, new Rect(gx, gy, 16 * scale, 16 * scale));
+                glyph.gameObject.SetActive(true);
+            }
+            else if (visual.PatternIcon is { } glyph)
+            {
+                glyph.gameObject.SetActive(false);
+                glyph.texture = null;
+            }
+            var showFallback = !iconVisible && !usePatternIcon;
+            visual.Fallback.gameObject.SetActive(showFallback);
+            if (showFallback)
             {
                 visual.Fallback.text = fallback;
                 var face = Ae2ToolbarAppearance.Face(hovered, focused == button, pressed == button, enabled);
@@ -168,6 +188,7 @@ namespace UnknownInventoryTerminal
             internal Image Face { get; } = face;
             internal Image Icon { get; } = icon;
             internal TextMeshProUGUI Fallback { get; } = fallback;
+            internal RawImage? PatternIcon { get; set; }
         }
     }
 }

@@ -229,9 +229,11 @@ namespace UnknownInventoryTerminal
             var sort = TerminalSortModes.Appearance(_sortMode);
             Draw(TerminalButton.Sort, sort.Icon, sort.HintKey, sort.Fallback);
             var browseHint = TerminalText.Format("terminal.browse.current", TerminalText.Get("terminal.browse." + _browseMode));
+            var patternIcon = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
+                ? NeiBridge.TryGetPatternIcon(encoded: _browseMode == TerminalBrowseMode.Craftable) : null;
             chrome.DrawButton(TerminalButton.Browse, _buttons.Focused, _buttons.Pressed, BrowseIcon(_browseMode), browseHint,
                 ((int)_browseMode + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                visible: _browseAvailable, enabled: CanChangeBrowse);
+                visible: _browseAvailable, enabled: CanChangeBrowse, patternIcon: patternIcon);
             var directionHint = _sortMode == TerminalSortMode.Rules && _browseMode != TerminalBrowseMode.Craftable
                 ? (_descending ? "terminal.sortRules.forward" : "terminal.sortRules.reverse")
                 : (_descending ? "terminal.sortAscending" : "terminal.sortDescending");
