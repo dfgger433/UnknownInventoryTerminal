@@ -375,6 +375,27 @@ namespace UnknownInventoryTerminal
             return true;
         }
 
+        internal static void OpenPatternOrder(string browseId)
+        {
+            var camera = PlayerCamera.main;
+            if (!CanInteract(camera) || !Application.isFocused || FluidBlocksInput || camera.dragItem ||
+                GamePatches.PendingDragItem(camera, out _, out _) != null) return;
+            var body = camera.body;
+            if (!NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack) && camera && camera == PlayerCamera.main && camera.body == body)
+                camera.DoAlert(TerminalText.Get("inventory.orderUnavailable"));
+
+            bool ReturnToBackpack()
+            {
+                // HoldInput keeps the real radial open behind the shield. A container would
+                // prevent NEI from recognizing it as an inventory, so leave that session intact.
+                if (!camera.radialMenu || !camera.radialMenu.gameObject.activeInHierarchy || camera.currentContainer ||
+                    (camera.containerMenu && camera.containerMenu.activeSelf) || !Instance!.TryCloseTerminal()) return false;
+                if (!camera || camera != PlayerCamera.main || camera.body != body) return false;
+                camera.radialOpen = true; // Closing normally restores false for a hotkey-opened terminal.
+                return true;
+            }
+        }
+
         private void Close(bool preserveDrag = false)
         {
             if (_closing) return;

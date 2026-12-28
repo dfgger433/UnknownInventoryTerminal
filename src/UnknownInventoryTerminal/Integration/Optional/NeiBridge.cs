@@ -60,14 +60,14 @@ namespace UnknownInventoryTerminal
             }
         }
 
-        internal static bool TryOpenOrder(ManualLogSource log, string browseId)
+        internal static bool TryOpenOrder(ManualLogSource log, string browseId, Func<bool> returnToBackpack)
         {
             if (string.IsNullOrWhiteSpace(browseId)) return false;
             try
             {
                 var binding = Resolve();
                 if (binding == null) return false;
-                return binding.OpenOrder(browseId);
+                return binding.OpenOrder(browseId, returnToBackpack);
             }
             catch (Exception ex)
             {
@@ -121,7 +121,8 @@ namespace UnknownInventoryTerminal
             private readonly object _plugin;
             private readonly FieldInfo _windowField, _catalogField, _orderPatternsField;
             private readonly FieldInfo? _descriptionIndexField;
-            private readonly MethodInfo _patternsGetter, _openMiddleOrder, _lookup, _modalOpenGetter;
+            private readonly MethodInfo _patternsGetter, _lookup, _modalOpenGetter;
+            private readonly Lazy<PatternOrders> _orders;
             private readonly MethodInfo _rowOutputId, _rowDisplayName, _rowIsLiquid, _rowIsCraftable, _rowRecipe, _recipeName;
             private readonly MethodInfo _tryGetItem, _icon, _color;
             private readonly MethodInfo? _pinyinGetter, _chineseGetter, _neiTextGet, _readDescription, _openLocalLibrary;
@@ -151,7 +152,8 @@ namespace UnknownInventoryTerminal
                 if (openLocal?.ReturnType == libraryType) _openLocalLibrary = openLocal;
                 _modalOpenGetter = RequireGetter(windowType, "ModalOpen", typeof(bool));
 
-                _openMiddleOrder = RequireMethod(windowType, "OpenMiddleOrder", typeof(void), new[] { typeof(string) });
+                // Order-only hooks must not disable browsing or right-click lookup on older providers.
+                _orders = new Lazy<PatternOrders>(() => new PatternOrders(pluginType, windowType, libraryType, catalogType, recipeType));
                 _lookup = RequireMethod(windowType, "Lookup", typeof(void), new[] { typeof(string), typeof(bool), typeof(string[]) });
 
                 _orderRows = new OrderRows(queryType, rowType, catalogType, _patternsGetter.ReturnType, itemType, sortType, pinyinType);
@@ -246,12 +248,42 @@ namespace UnknownInventoryTerminal
                 return result.AsReadOnly();
             }
 
-            internal bool OpenOrder(string browseId)
+            internal bool OpenOrder(string browseId, Func<bool> returnToBackpack)
             {
                 var window = _windowField.GetValue(_plugin);
-                if (window == null) return false;
-                _openMiddleOrder.Invoke(window, new object[] { browseId });
+                if (window == null || _modalOpenGetter.Invoke(window, null) is true) return false;
+                var orders = _orders.Value;
+                bool Resolved() => _orderPatternsField.GetValue(window) is { } library &&
+                    _catalogField.GetValue(window) is { } catalog && orders.Resolve.Invoke(library, new[] { browseId, catalog }) != null;
+
+                // NEI chooses the execution surface at confirmation. While the terminal owns it,
+                // even a valid order opens the game's crafting panel instead of using the backpack.
+                if (orders.OverlayActive.Invoke(_plugin, null) is not true || orders.RequirePanel.Invoke(_plugin, null) is true ||
+                    orders.AcceptsOrder.Invoke(window, null) is not true || !Resolved() || !returnToBackpack()) return false;
+
+                // A host change resets NEI's view. Refresh first, then use the same entry as a
+                // library click, never a simulated middle click or a recipe lookup fallback.
+                orders.DetectSurface.Invoke(_plugin, new object[] { true });
+                if (orders.IsInventory.Invoke(_plugin, null) is not true || orders.OverlayActive.Invoke(_plugin, null) is not true ||
+                    !ReferenceEquals(_windowField.GetValue(_plugin), window) || _modalOpenGetter.Invoke(window, null) is true) return false;
+                orders.SwitchMode.Invoke(window, new object[] { "library" });
+                // Entering order mode reloads the library. OpenOrderAmount would look up a recipe
+                // if the pattern disappeared or no longer matches the catalog during that reload.
+                if (!Resolved()) return false;
+                orders.OpenAmount.Invoke(window, new object[] { browseId, "library" });
                 return true;
+            }
+
+            private sealed class PatternOrders(Type plugin, Type window, Type library, Type catalog, Type recipe)
+            {
+                internal readonly MethodInfo OverlayActive = RequireGetter(plugin, "OverlayActive", typeof(bool));
+                internal readonly MethodInfo RequirePanel = RequireGetter(plugin, "DebugRequireCraftingPanel", typeof(bool));
+                internal readonly MethodInfo IsInventory = RequireGetter(plugin, "IsNativeInventory", typeof(bool));
+                internal readonly MethodInfo DetectSurface = RequireMethod(plugin, "DetectSurface", typeof(void), new[] { typeof(bool) });
+                internal readonly MethodInfo AcceptsOrder = RequireGetter(window, "AcceptsMiddleOrder", typeof(bool));
+                internal readonly MethodInfo Resolve = RequireMethod(library, "Resolve", recipe, new[] { typeof(string), catalog });
+                internal readonly MethodInfo SwitchMode = RequireMethod(window, "SwitchOrderMode", typeof(void), new[] { typeof(string) });
+                internal readonly MethodInfo OpenAmount = RequireMethod(window, "OpenOrderAmount", typeof(void), new[] { typeof(string), typeof(string) });
             }
 
             internal bool Lookup(string browseId, bool usage)

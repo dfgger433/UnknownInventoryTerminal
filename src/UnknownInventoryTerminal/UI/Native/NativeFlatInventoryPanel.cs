@@ -38,7 +38,7 @@ namespace UnknownInventoryTerminal
             {
                 if (InteractionInProgress() || string.IsNullOrEmpty(BrowseId)) return;
                 if (e.button is PointerEventData.InputButton.Left or PointerEventData.InputButton.Middle)
-                    NeiBridge.TryOpenOrder(Owner._log, BrowseId);
+                    Plugin.OpenPatternOrder(BrowseId);
                 else if (e.button == PointerEventData.InputButton.Right)
                     NeiBridge.TryLookupRecipe(Owner._log, BrowseId);
             }

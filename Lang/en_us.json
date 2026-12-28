@@ -41,6 +41,7 @@
   "inventory.craftable": "Craftable · NEI recipe output",
   "inventory.recipesEmpty": "No matching recipe outputs",
   "inventory.recipesUnavailable": "Recipe data unavailable",
+  "inventory.orderUnavailable": "Cannot place a backpack order. Check the NEI pattern, open containers and crafting panel setting.",
   "terminal.style.Small": "Small",
   "terminal.style.Medium": "Medium",
   "terminal.style.Tall": "Tall",

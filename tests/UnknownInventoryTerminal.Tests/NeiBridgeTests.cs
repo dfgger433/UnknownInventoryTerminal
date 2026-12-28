@@ -31,7 +31,8 @@ namespace UnknownInventoryTerminal.Tests
             Assert.IsFalse(NeiBridge.IsAvailable(_log));
             Assert.IsNull(NeiBridge.TryQueryCraftables(_log, "", false));
             var window = new NeiWindow();
-            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(window);
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
 
             Assert.IsTrue(NeiBridge.IsAvailable(_log));
             Assert.IsNull(window.Library);
@@ -47,11 +48,54 @@ namespace UnknownInventoryTerminal.Tests
             Assert.AreSame(library, window.Library, "Do not reload the library for each query.");
 
             Assert.IsFalse(NeiBridge.IsModalOpen(_log));
-            Assert.IsTrue(NeiBridge.TryOpenOrder(_log, entries[0].BrowseId));
+            Assert.IsTrue(NeiBridge.TryOpenOrder(_log, entries[0].BrowseId, provider.ReturnToBackpack));
             Assert.IsTrue(NeiBridge.IsModalOpen(_log));
-            Assert.AreEqual("liquid:part", window.Ordered);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "mode:library", "amount:library:liquid:part" }, window.Events);
+            Assert.IsNull(window.LookedUp);
             Assert.IsTrue(NeiBridge.TryLookupRecipe(_log, entries[1].BrowseId));
             Assert.AreEqual(("item:part", false), window.LookedUp);
+        }
+
+        [TestMethod]
+        public void OnlyAvailablePatternsCanHandOffAndNoPanelFallbackIsAllowed()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            var id = NeiBridge.TryQueryCraftables(_log, "", false)![0].BrowseId;
+            bool Open(string product) => NeiBridge.TryOpenOrder(_log, product, provider.ReturnToBackpack);
+
+            Assert.IsFalse(Open(""));
+            Assert.IsFalse(Open("item:gone"));
+            provider.DebugRequireCraftingPanel = true;
+            Assert.IsFalse(Open(id));
+            provider.DebugRequireCraftingPanel = false;
+            provider.OverlayActive = false;
+            Assert.IsFalse(Open(id));
+            provider.OverlayActive = true;
+            window.AcceptsMiddleOrder = false;
+            Assert.IsFalse(Open(id));
+            window.AcceptsMiddleOrder = true;
+            Assert.IsFalse(NeiBridge.TryOpenOrder(_log, id, () => false));
+            Assert.IsEmpty(window.Events);
+            Assert.IsNull(window.LookedUp);
+        }
+
+        [TestMethod]
+        public void HostMustActuallySwitchAndPatternMustSurviveModeReload()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            var id = NeiBridge.TryQueryCraftables(_log, "", false)![0].BrowseId;
+
+            Assert.IsFalse(NeiBridge.TryOpenOrder(_log, id, () => true), "NEI still sees the terminal.");
+            CollectionAssert.AreEqual(new[] { "refresh" }, window.Events);
+            window.Events.Clear();
+            window.RemovePatternOnReload = true;
+            Assert.IsFalse(NeiBridge.TryOpenOrder(_log, id, provider.ReturnToBackpack));
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "mode:library" }, window.Events);
+            Assert.IsNull(window.LookedUp, "An obsolete pattern must not enter NEI's recipe chooser.");
         }
 
         [TestMethod]
@@ -70,7 +114,8 @@ namespace UnknownInventoryTerminal.Tests
         public void OriginalBrowseSlotCyclesAndOpensTheSelectedPatternWithEmptyStorage()
         {
             var window = new NeiWindow();
-            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(window);
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
             var layout = new Ae2TerminalLayout(2560, 1440, TerminalHeight.Small);
             var input = new TerminalButtonInput();
             var mode = TerminalBrowseMode.StoredAndCraftable;
@@ -87,8 +132,9 @@ namespace UnknownInventoryTerminal.Tests
                 var visible = BrowseProjection.Craftables(mode, Array.Empty<Core.InventoryEntry>(), rows);
                 Assert.HasCount(expected == TerminalBrowseMode.Stored ? 0 : 2, visible);
             }
-            Assert.IsTrue(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId));
-            Assert.AreEqual("item:part", window.Ordered);
+            Assert.IsTrue(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId, provider.ReturnToBackpack));
+            Assert.IsFalse(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId, provider.ReturnToBackpack), "Don't replace an open draft.");
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "mode:library", "amount:library:item:part" }, window.Events);
         }
 
         [TestMethod]
@@ -127,6 +173,21 @@ namespace NotEnoughItems
     internal sealed class Provider(NeiWindow window) : BepInEx.BaseUnityPlugin
     {
         private readonly NeiWindow _window = window;
+        private bool _backpack;
+        internal bool OverlayActive { get; set; } = true;
+        internal bool DebugRequireCraftingPanel { get; set; }
+        internal bool IsNativeInventory { get; private set; }
+        internal bool ReturnToBackpack()
+        {
+            _window.Events.Add("backpack");
+            return _backpack = true;
+        }
+        private void DetectSurface(bool refresh = false)
+        {
+            if (!refresh) return;
+            _window.Events.Add("refresh");
+            IsNativeInventory = _backpack;
+        }
         internal PinyinSearch Pinyin { get; } = new();
         internal bool LanguageReady { get; set; } = true;
         internal bool Chinese => LanguageReady ? true : throw new InvalidOperationException("Language not initialized");
@@ -139,10 +200,22 @@ namespace NotEnoughItems
         private readonly DescriptionSearchIndex _descriptionIndex = new();
         internal CatalogItem Art => _catalog.Art;
         internal RecipePatternLibrary? Library => _orderPatterns;
-        internal bool ModalOpen => Ordered != null;
-        internal string? Ordered { get; private set; }
-        internal (string, bool) LookedUp { get; private set; }
-        internal void OpenMiddleOrder(string product) => Ordered = product;
+        internal List<string> Events { get; } = new();
+        internal bool AcceptsMiddleOrder { get; set; } = true;
+        internal bool ModalOpen { get; private set; }
+        internal bool RemovePatternOnReload { get; set; }
+        internal (string, bool)? LookedUp { get; private set; }
+        private void SwitchOrderMode(string source)
+        {
+            Events.Add("mode:" + source);
+            ModalOpen = !ModalOpen;
+            if (RemovePatternOnReload) _orderPatterns = new RecipePatternLibrary { Patterns = [] };
+        }
+        private void OpenOrderAmount(string browseId, string source = "catalog")
+        {
+            if (_orderPatterns?.Resolve(browseId, _catalog) == null) Lookup(browseId, false);
+            else Events.Add($"amount:{source}:{browseId}");
+        }
         internal void Lookup(string id, bool usage, string[]? contents = null) => LookedUp = (id, usage);
         internal void PublishExpandedDescription() => _descriptionIndex.Text = "filter";
     }
@@ -167,7 +240,9 @@ namespace NotEnoughItems
     internal sealed record RecipePattern(string OutputId);
     internal sealed class RecipePatternLibrary
     {
-        internal IReadOnlyList<RecipePattern> Patterns { get; } = [new("item:part"), new("liquid:part"), new("item:gone")];
+        internal IReadOnlyList<RecipePattern> Patterns { get; init; } = [new("item:part"), new("liquid:part"), new("item:gone")];
+        internal Recipe? Resolve(string outputId, Catalog catalog) =>
+            outputId != "item:gone" && Patterns.Any(p => p.OutputId == outputId) ? new Recipe("Mix") : null;
         internal static RecipePatternLibrary OpenLocal() => new();
     }
 
