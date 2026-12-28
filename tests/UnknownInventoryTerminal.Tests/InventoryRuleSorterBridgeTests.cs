@@ -95,7 +95,7 @@ namespace UnknownInventoryTerminal.Tests
 // Minimal stand-ins for the BepInEx registry and the optional provider's public API.
 namespace BepInEx
 {
-    internal sealed class BaseUnityPlugin
+    internal class BaseUnityPlugin
     {
         public bool isActiveAndEnabled { get; set; } = true;
         public static implicit operator bool(BaseUnityPlugin? plugin) => plugin != null;

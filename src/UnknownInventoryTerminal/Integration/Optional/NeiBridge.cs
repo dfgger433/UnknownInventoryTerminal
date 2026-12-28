@@ -13,8 +13,8 @@ namespace UnknownInventoryTerminal
     internal static class NeiBridge
     {
         private const string PluginGuid = "casualtiesunknown.notenoughitems";
-        private static readonly IReadOnlyDictionary<string, double> EmptyStock =
-            new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private const BindingFlags AnyInstance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        private const BindingFlags AnyStatic = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         private static object? _providerInstance;
         private static Binding? _binding;
         private static string? _bindingFailure;
@@ -118,16 +118,14 @@ namespace UnknownInventoryTerminal
 
         private sealed class Binding
         {
-            private const BindingFlags AnyInstance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-            private const BindingFlags AnyStatic = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
-
             private readonly object _plugin;
             private readonly FieldInfo _windowField, _catalogField, _orderPatternsField;
-            private readonly MethodInfo _patternsGetter, _getRows, _openMiddleOrder, _lookup, _modalOpenGetter;
+            private readonly FieldInfo? _descriptionIndexField;
+            private readonly MethodInfo _patternsGetter, _openMiddleOrder, _lookup, _modalOpenGetter;
             private readonly MethodInfo _rowOutputId, _rowDisplayName, _rowIsLiquid, _rowIsCraftable, _rowRecipe, _recipeName;
             private readonly MethodInfo _tryGetItem, _icon, _color;
-            private readonly MethodInfo? _pinyinGetter, _chineseGetter, _neiTextGet;
-            private readonly object _patternQuery, _sortByName;
+            private readonly MethodInfo? _pinyinGetter, _chineseGetter, _neiTextGet, _readDescription, _openLocalLibrary;
+            private readonly OrderRows _orderRows;
             private readonly Func<string, string>? _sourceName;
 
             internal Binding(object plugin)
@@ -143,23 +141,27 @@ namespace UnknownInventoryTerminal
                 var queryType = FindType(assembly, "OrderPatternQuery");
                 var rowType = FindType(assembly, "OrderPatternRow");
                 var sortType = FindType(assembly, "OrderPatternSort");
+                var pinyinType = FindType(assembly, "PinyinSearch");
 
                 _windowField = RequireField(pluginType, "_window", windowType);
                 _catalogField = RequireField(windowType, "_catalog", catalogType);
                 _orderPatternsField = RequireField(windowType, "_orderPatterns", libraryType);
                 _patternsGetter = RequireGetter(libraryType, "Patterns", typeof(IEnumerable));
+                var openLocal = libraryType.GetMethod("OpenLocal", AnyStatic, null, Type.EmptyTypes, null);
+                if (openLocal?.ReturnType == libraryType) _openLocalLibrary = openLocal;
                 _modalOpenGetter = RequireGetter(windowType, "ModalOpen", typeof(bool));
 
                 _openMiddleOrder = RequireMethod(windowType, "OpenMiddleOrder", typeof(void), new[] { typeof(string) });
                 _lookup = RequireMethod(windowType, "Lookup", typeof(void), new[] { typeof(string), typeof(bool), typeof(string[]) });
 
-                _getRows = queryType.GetMethod("GetRows", AnyInstance)
-                    ?? throw new MissingMethodException(queryType.FullName, "GetRows");
-                if (_getRows.GetParameters().Length != 8)
-                    throw new MissingMethodException(queryType.FullName, "GetRows(8 parameters)");
-                _patternQuery = Activator.CreateInstance(queryType, nonPublic: true)
-                    ?? throw new InvalidOperationException("Could not create OrderPatternQuery.");
-                _sortByName = Enum.ToObject(sortType, 0);
+                _orderRows = new OrderRows(queryType, rowType, catalogType, _patternsGetter.ReturnType, itemType, sortType, pinyinType);
+                if (_orderRows.ReadsDescription)
+                {
+                    // Use NEI's bounded, game-thread description index instead of expanding tooltips synchronously.
+                    _descriptionIndexField = windowType.GetField("_descriptionIndex", AnyInstance);
+                    _readDescription = _descriptionIndexField?.FieldType.GetMethod("Get", AnyInstance, null, new[] { itemType }, null);
+                    if (_readDescription?.ReturnType != typeof(string)) _readDescription = null;
+                }
 
                 _rowOutputId = RequireGetter(rowType, "OutputId", typeof(string));
                 _rowDisplayName = RequireGetter(rowType, "DisplayName", typeof(string));
@@ -178,7 +180,7 @@ namespace UnknownInventoryTerminal
                     throw new MissingMethodException(catalogType.FullName, "TryGetItem(string, out CatalogItem)");
                 _tryGetItem = tryGetItem;
 
-                _pinyinGetter = FindGetter(pluginType, "Pinyin", typeof(object));
+                _pinyinGetter = FindGetter(pluginType, "Pinyin", pinyinType);
                 _chineseGetter = FindGetter(pluginType, "Chinese", typeof(bool));
                 var tooltipType = assembly.GetType("NotEnoughItems.NativeTooltip", throwOnError: false);
                 var sourceName = tooltipType?.GetMethod("SourceName", AnyStatic, null, new[] { typeof(string) }, null);
@@ -200,13 +202,23 @@ namespace UnknownInventoryTerminal
                 var window = _windowField.GetValue(_plugin);
                 if (window == null) return null;
                 var catalog = _catalogField.GetValue(window);
+                if (catalog == null) return null;
                 var library = _orderPatternsField.GetValue(window);
-                if (catalog == null || library == null) return null;
+                if (library == null)
+                {
+                    // NEI normally loads the saved library on first entering order mode. Use its
+                    // loader without switching views, then share the same library with NEI edits/reloads.
+                    library = _openLocalLibrary?.Invoke(null, null);
+                    if (library == null) return null;
+                    _orderPatternsField.SetValue(window, library);
+                }
                 var patterns = _patternsGetter.Invoke(library, null);
                 if (patterns == null) return null;
                 var pinyin = _pinyinGetter?.Invoke(_plugin, null);
-                var rows = _getRows.Invoke(_patternQuery,
-                    new[] { catalog, patterns, EmptyStock, query, _sortByName, descending, pinyin, _sourceName }) as IEnumerable;
+                Delegate? readDescription = null;
+                if (query.IndexOf('#') >= 0 && _readDescription != null && _descriptionIndexField?.GetValue(window) is { } index)
+                    readDescription = _readDescription.CreateDelegate(_orderRows.DescriptionReaderType, index);
+                var rows = _orderRows.Query(catalog, patterns, query, descending, pinyin, _sourceName, readDescription);
                 if (rows == null) return null;
 
                 var badge = ReadBadge();
@@ -292,6 +304,71 @@ namespace UnknownInventoryTerminal
                 if (property == null || property.GetIndexParameters().Length != 0 || !expected.IsAssignableFrom(property.PropertyType))
                     return null;
                 return property.GetGetMethod(nonPublic: true);
+            }
+        }
+
+        // These arguments are the common contract. Newer NEI adds optional description, rule-sort
+        // and view inputs; leave the latter at the provider's Name-sort/Terminal-view defaults.
+        internal sealed class OrderRows
+        {
+            private static readonly IReadOnlyDictionary<string, double> EmptyStock =
+                new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            private readonly MethodInfo _getRows;
+            private readonly MethodInfo? _invalidate;
+            private readonly object _query, _sortByName;
+            private readonly object?[] _defaults;
+
+            internal Type DescriptionReaderType { get; }
+            internal bool ReadsDescription { get; }
+
+            internal OrderRows(Type queryType, Type rowType, Type catalogType, Type patternsType, Type itemType, Type sortType, Type pinyinType)
+            {
+                DescriptionReaderType = typeof(Func<,>).MakeGenericType(itemType, typeof(string));
+                var prefix = new[] { catalogType, patternsType, typeof(IReadOnlyDictionary<string, double>), typeof(string),
+                    sortType, typeof(bool), pinyinType, typeof(Func<string, string>) };
+                var expectedRows = typeof(IEnumerable<>).MakeGenericType(rowType);
+                ParameterInfo[]? selected = null;
+                MethodInfo? method = null;
+                foreach (var candidate in queryType.GetMethods(AnyInstance))
+                {
+                    if (candidate.Name != "GetRows" || candidate.IsGenericMethod || !expectedRows.IsAssignableFrom(candidate.ReturnType)) continue;
+                    var parameters = candidate.GetParameters();
+                    if (parameters.Length < prefix.Length || parameters.Length <= (selected?.Length ?? 0)) continue;
+                    bool matches = true;
+                    for (int i = 0; i < parameters.Length && matches; i++)
+                        matches = i < prefix.Length ? parameters[i].ParameterType == prefix[i] : parameters[i].HasDefaultValue;
+                    if (matches) { method = candidate; selected = parameters; }
+                }
+                _getRows = method ?? throw new MissingMethodException(queryType.FullName, "GetRows for order patterns");
+                _defaults = new object?[selected!.Length];
+                for (int i = prefix.Length; i < selected.Length; i++) _defaults[i] = Type.Missing;
+                ReadsDescription = selected.Length > prefix.Length && selected[prefix.Length].ParameterType == DescriptionReaderType;
+                _invalidate = ReadsDescription ? queryType.GetMethod("InvalidateResults", AnyInstance, null, Type.EmptyTypes, null) : null;
+                _query = Activator.CreateInstance(queryType, nonPublic: true)
+                    ?? throw new InvalidOperationException("Could not create OrderPatternQuery.");
+                _sortByName = Enum.Parse(sortType, "Name");
+            }
+
+            internal IEnumerable? Query(object catalog, object patterns, string query, bool descending, object? pinyin,
+                Func<string, string>? sourceName, Delegate? readDescription)
+            {
+                var args = (object?[])_defaults.Clone();
+                args[0] = catalog;
+                args[1] = patterns;
+                args[2] = EmptyStock;
+                args[3] = query;
+                args[4] = _sortByName;
+                args[5] = descending;
+                args[6] = pinyin;
+                args[7] = sourceName;
+                if (ReadsDescription && readDescription != null)
+                {
+                    // NEI invalidates its own query when the shared index publishes; refresh our
+                    // separate query cache too so the same # search sees expanded descriptions.
+                    _invalidate?.Invoke(_query, null);
+                    args[8] = readDescription;
+                }
+                return _getRows.Invoke(_query, args) as IEnumerable;
             }
         }
     }

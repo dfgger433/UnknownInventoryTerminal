@@ -19,7 +19,7 @@ public sealed class BrowseProjectionTests
     }
 
     [TestMethod]
-    public void CombinedModeHidesStoredItemsWithoutHidingLiquidsAndCraftableModePreservesNeiOrder()
+    public void CombinedModeHidesStoredItemsWithoutHidingOtherOutputKindsAndCraftableModePreservesNeiOrder()
     {
         var stored = new[] { new InventoryEntry("1", "part", "Part", "bag", "Bag", new object(), null, "water") };
         var neiCraftables = new[]
@@ -27,14 +27,15 @@ public sealed class BrowseProjectionTests
             Output("item:part", "part"),
             Output("item:PART", "PART"),
             Output("liquid:part", "part", liquid: true),
+            Output("virtual:part", "part"),
             Output("item:new", "new")
         };
 
         BrowseProjection.Craftables(TerminalBrowseMode.StoredAndCraftable, stored, neiCraftables)
-            .Select(entry => (entry.BrowseId, entry.IsLiquid)).Should().Equal(("liquid:part", true), ("item:new", false));
+            .Select(entry => (entry.BrowseId, entry.IsLiquid)).Should().Equal(("liquid:part", true), ("virtual:part", false), ("item:new", false));
         BrowseProjection.Craftables(TerminalBrowseMode.Stored, stored, neiCraftables).Should().BeEmpty();
         BrowseProjection.Craftables(TerminalBrowseMode.Craftable, stored, neiCraftables)
-            .Select(entry => entry.BrowseId).Should().Equal("item:part", "item:PART", "liquid:part", "item:new");
+            .Select(entry => entry.BrowseId).Should().Equal("item:part", "item:PART", "liquid:part", "virtual:part", "item:new");
         BrowseProjection.ShowsStorage(TerminalBrowseMode.StoredAndCraftable).Should().BeTrue();
         BrowseProjection.ShowsStorage(TerminalBrowseMode.Stored).Should().BeTrue();
         BrowseProjection.ShowsStorage(TerminalBrowseMode.Craftable).Should().BeFalse();

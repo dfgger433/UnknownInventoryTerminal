@@ -85,7 +85,7 @@ namespace UnknownInventoryTerminal
         private readonly NativeLoadoutPanel _loadout;
         private readonly TerminalPins<Body, Item> _pins = new(Ae2TerminalLayout.Columns);
         private readonly Dictionary<(string Key, TileKind Kind, string? LiquidContents), Tile> _tiles = new();
-        private readonly Dictionary<(string Id, bool Liquid), CraftTile> _craftTiles = new();
+        private readonly Dictionary<string, CraftTile> _craftTiles = new(StringComparer.OrdinalIgnoreCase);
         private bool _recipesUnavailable, _browseAvailable;
         private IReadOnlyList<CraftableEntry> _craftableEntries = Array.Empty<CraftableEntry>();
         private TerminalBrowseMode _browseMode = TerminalBrowseMode.StoredAndCraftable;
@@ -909,18 +909,14 @@ namespace UnknownInventoryTerminal
                 foreach (var entry in selection.Instances)
                     Bind(prefab!, (entry.InstanceKey, TileKind.Instance, null), (Item)entry.NativeItem, null, 1, ref index, liveKeys);
             }
-            var liveCrafts = new HashSet<(string Id, bool Liquid)>();
+            var liveCrafts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (selection == null)
             {
                 if (!showStorage)
                 {
                     // Preserve NEI's own OrderPatternQuery ordering in craftable-only mode.
                     foreach (var output in craftables)
-                    {
-                        var key = (output.TypeId, output.IsLiquid);
-                        BindCraftable(key, output, index++);
-                        liveCrafts.Add(key);
-                    }
+                        if (liveCrafts.Add(output.BrowseId)) BindCraftable(output, index++);
                 }
                 else
                 {
@@ -942,9 +938,7 @@ namespace UnknownInventoryTerminal
                     {
                         if (tile.Output is { } output)
                         {
-                            var key = (output.TypeId, output.IsLiquid);
-                            BindCraftable(key, output, index++);
-                            liveCrafts.Add(key);
+                            if (liveCrafts.Add(output.BrowseId)) BindCraftable(output, index++);
                         }
                         else if (prefab && tile.Stored is { } row)
                         {
@@ -1010,9 +1004,9 @@ namespace UnknownInventoryTerminal
             catch (Exception ex) { _log.LogWarning("Native item tile failed for " + item.id + ": " + ex.Message); }
         }
 
-        private void BindCraftable((string Id, bool Liquid) key, CraftableEntry entry, int index)
+        private void BindCraftable(CraftableEntry entry, int index)
         {
-            if (!_craftTiles.TryGetValue(key, out var tile) || !tile || !tile.gameObject)
+            if (!_craftTiles.TryGetValue(entry.BrowseId, out var tile) || !tile || !tile.gameObject)
             {
                 var root = Add(_content!, "Recipe " + entry.TypeId, typeof(Image), typeof(CraftTile));
                 var face = root.GetComponent<Image>();
@@ -1027,7 +1021,7 @@ namespace UnknownInventoryTerminal
                 tile.Label.color = Color.white;
                 tile.Label.fontStyle = FontStyles.Bold;
                 tile.Label.text = "C";
-                _craftTiles[key] = tile;
+                _craftTiles[entry.BrowseId] = tile;
             }
             tile.BrowseId = entry.BrowseId;
             tile.DisplayName = entry.DisplayName;

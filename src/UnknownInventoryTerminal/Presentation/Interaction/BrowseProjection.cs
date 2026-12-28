@@ -40,7 +40,8 @@ namespace UnknownInventoryTerminal
             if (mode == TerminalBrowseMode.Stored) return Array.Empty<CraftableEntry>();
             if (mode == TerminalBrowseMode.Craftable) return neiCraftables as IReadOnlyList<CraftableEntry> ?? neiCraftables.ToArray();
             var stored = new HashSet<string>(visibleStorage.Select(entry => entry.TypeId), StringComparer.OrdinalIgnoreCase);
-            return neiCraftables.Where(entry => entry.IsLiquid || !stored.Contains(entry.TypeId)).ToArray();
+            return neiCraftables.Where(entry => !entry.BrowseId.StartsWith("item:", StringComparison.OrdinalIgnoreCase) ||
+                !stored.Contains(entry.TypeId)).ToArray();
         }
     }
 }
