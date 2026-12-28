@@ -142,6 +142,7 @@ namespace UnknownInventoryTerminal
         private bool _visible, _dirty = true, _prefabWarning, _descending, _thumbEnabled;
         private TerminalSortMode _sortMode;
         private int _scrollRow, _buttonBarButtonCount, _buttonBarScale;
+        internal int ScrollRow { get => _scrollRow; set => _scrollRow = value; }
         private string _query = "";
 
         internal NativeFlatInventoryPanel(ManualLogSource log, Ae2TerminalSkin skin)

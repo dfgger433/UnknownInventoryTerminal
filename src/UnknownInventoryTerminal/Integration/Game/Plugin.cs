@@ -42,6 +42,8 @@ namespace UnknownInventoryTerminal
         private bool _inputReady, _sessionActive, _closing;
         private PlayerCamera? _sessionCamera;
         private Body? _sessionBody;
+        private (NeiBridge.OrderReturn Order, PlayerCamera Camera, Body Body, WorldGeneration World,
+            GameObject Backpack, int ScrollRow)? _pendingOrder;
         private Item? _terminalDragItem;
         private CursorLockMode _cursorLock;
         private bool _cursorVisible, _forceNoMovementValue, _radialOpen;
@@ -123,6 +125,7 @@ namespace UnknownInventoryTerminal
                 if (button.TakeClick(camera) && BackpackButtonVisible(camera) && TryOpenTerminal()) button.Hide();
                 else PresentBackpackButton(camera);
             }
+            if (_pendingOrder != null && _closedFrame != Time.frameCount) CheckOrderReturn();
             if (IsVisible)
             {
                 if (!SessionValid()) Close();
@@ -318,16 +321,25 @@ namespace UnknownInventoryTerminal
 
         internal static bool OwnsBackpackPress(PlayerCamera camera) => Instance?._backpackButton?.OwnsPress(camera) == true;
 
-        internal bool TryOpenTerminal()
+        internal bool TryOpenTerminal() => OpenTerminal(null);
+
+        private bool OpenTerminal(int? resumeRow)
         {
             if (!isActiveAndEnabled || _closing || _sessionActive || !_inputReady || _window == null || !CanToggle()) return false;
             var camera = PlayerCamera.main;
             if (!GameInventoryAdapter.IsLocalCamera(camera) || !EventSystem.current ||
                 !camera.body.alive || !camera.body.conscious || camera.dragItem || NativeModalOpen(camera)) return false;
+            _pendingOrder = null;
             _sessionCamera = camera; _sessionBody = camera.body;
-            _cursorLock = Cursor.lockState; _cursorVisible = Cursor.visible;
+            // The backpack was borrowed for NEI. Closing a resumed hotkey session must
+            // still restore the original cursor and radial, not the temporary backpack.
+            if (resumeRow is int row) _nativePanel!.ScrollRow = row;
+            else
+            {
+                _cursorLock = Cursor.lockState; _cursorVisible = Cursor.visible;
+                _radialOpen = camera.radialOpen;
+            }
             _forceNoMovementValue = _sessionBody.forceNoMovement;
-            _radialOpen = camera.radialOpen;
             _selectedObject = EventSystem.current.currentSelectedGameObject;
             _sessionActive = true;
             try
@@ -380,8 +392,13 @@ namespace UnknownInventoryTerminal
             var camera = PlayerCamera.main;
             if (!CanInteract(camera) || !Application.isFocused || FluidBlocksInput || camera.dragItem ||
                 GamePatches.PendingDragItem(camera, out _, out _) != null) return;
+            var plugin = Instance!;
             var body = camera.body;
-            if (!NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack) && camera && camera == PlayerCamera.main && camera.body == body)
+            var world = WorldGeneration.world;
+            var row = plugin._nativePanel!.ScrollRow;
+            if (NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack) is { } order)
+                plugin._pendingOrder = (order, camera, body, world, camera.radialMenu.gameObject, row);
+            else if (camera && camera == PlayerCamera.main && camera.body == body)
                 camera.DoAlert(TerminalText.Get("inventory.orderUnavailable"));
 
             bool ReturnToBackpack()
@@ -389,15 +406,32 @@ namespace UnknownInventoryTerminal
                 // HoldInput keeps the real radial open behind the shield. A container would
                 // prevent NEI from recognizing it as an inventory, so leave that session intact.
                 if (!camera.radialMenu || !camera.radialMenu.gameObject.activeInHierarchy || camera.currentContainer ||
-                    (camera.containerMenu && camera.containerMenu.activeSelf) || !Instance!.TryCloseTerminal()) return false;
+                    (camera.containerMenu && camera.containerMenu.activeSelf) || !plugin.TryCloseTerminal()) return false;
                 if (!camera || camera != PlayerCamera.main || camera.body != body) return false;
                 camera.radialOpen = true; // Closing normally restores false for a hotkey-opened terminal.
                 return true;
             }
         }
 
+        private void CheckOrderReturn()
+        {
+            if (_pendingOrder is not { } pending) return;
+            var camera = pending.Camera;
+            if (camera && camera == PlayerCamera.main && camera.body == pending.Body && WorldGeneration.world == pending.World &&
+                camera.radialMenu && camera.radialMenu.gameObject == pending.Backpack && pending.Backpack.activeInHierarchy &&
+                BackpackButtonVisible(camera))
+            {
+                var state = pending.Order.Poll(Log);
+                if (state == NeiBridge.OrderState.Waiting) return;
+                _pendingOrder = null;
+                if (state == NeiBridge.OrderState.Finished) OpenTerminal(pending.ScrollRow);
+            }
+            else _pendingOrder = null;
+        }
+
         private void Close(bool preserveDrag = false)
         {
+            _pendingOrder = null;
             if (_closing) return;
             _closing = true;
             try
