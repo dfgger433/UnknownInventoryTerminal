@@ -120,7 +120,8 @@ namespace BepInEx.Logging
 {
     internal sealed class ManualLogSource
     {
-        internal void LogWarning(string message) => Assert.Fail(message);
+        internal Action<string> Warning { get; init; } = message => Assert.Fail(message);
+        internal void LogWarning(string message) => Warning(message);
     }
 }
 

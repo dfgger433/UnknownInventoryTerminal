@@ -42,7 +42,7 @@ namespace UnknownInventoryTerminal
         private bool _inputReady, _sessionActive, _closing;
         private PlayerCamera? _sessionCamera;
         private Body? _sessionBody;
-        private (NeiBridge.OrderReturn Order, PlayerCamera Camera, Body Body, WorldGeneration World,
+        private (NeiBridge.OrderReturn? Order, PlayerCamera Camera, Body Body, WorldGeneration World,
             GameObject Backpack, int ScrollRow)? _pendingOrder;
         private Item? _terminalDragItem;
         private CursorLockMode _cursorLock;
@@ -396,9 +396,11 @@ namespace UnknownInventoryTerminal
             var body = camera.body;
             var world = WorldGeneration.world;
             var row = plugin._nativePanel!.ScrollRow;
-            if (NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack) is { } order)
-                plugin._pendingOrder = (order, camera, body, world, camera.radialMenu.gameObject, row);
-            else if (camera && camera == PlayerCamera.main && camera.body == body)
+            GameObject? backpack = null;
+            var order = NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack);
+            // Even a rejected request may have borrowed the backpack. CanToggle bars same-frame reopens.
+            if (backpack != null) plugin._pendingOrder = (order, camera, body, world, backpack, row);
+            if (order == null && camera && camera == PlayerCamera.main && camera.body == body)
                 camera.DoAlert(TerminalText.Get("inventory.orderUnavailable"));
 
             bool ReturnToBackpack()
@@ -409,6 +411,7 @@ namespace UnknownInventoryTerminal
                     (camera.containerMenu && camera.containerMenu.activeSelf) || !plugin.TryCloseTerminal()) return false;
                 if (!camera || camera != PlayerCamera.main || camera.body != body) return false;
                 camera.radialOpen = true; // Closing normally restores false for a hotkey-opened terminal.
+                backpack = camera.radialMenu.gameObject;
                 return true;
             }
         }
@@ -421,7 +424,8 @@ namespace UnknownInventoryTerminal
                 camera.radialMenu && camera.radialMenu.gameObject == pending.Backpack && pending.Backpack.activeInHierarchy &&
                 BackpackButtonVisible(camera))
             {
-                var state = pending.Order.Poll(Log);
+                var state = pending.Order?.Poll(Log) ?? (NeiBridge.IsModalOpen(Log)
+                    ? NeiBridge.OrderState.Abandoned : NeiBridge.OrderState.Finished);
                 if (state == NeiBridge.OrderState.Waiting) return;
                 _pendingOrder = null;
                 if (state == NeiBridge.OrderState.Finished) OpenTerminal(pending.ScrollRow);

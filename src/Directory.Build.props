@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <!-- Update the semantic version for each delivered release, not for test builds. -->
-    <Version>0.7.7</Version>
+    <Version>0.7.8</Version>
   </PropertyGroup>
 </Project>
