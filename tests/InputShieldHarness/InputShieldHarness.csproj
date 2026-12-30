@@ -9,6 +9,7 @@
     <Compile Include="../../src/UnknownInventoryTerminal/UI/Input/InputShield.cs" Link="InputShield.cs" />
     <Compile Include="../../src/UnknownInventoryTerminal/UI/Input/TerminalHitSurface.cs" Link="TerminalHitSurface.cs" />
     <Compile Include="../../src/UnknownInventoryTerminal/UI/Input/TerminalCanvasOrder.cs" Link="TerminalCanvasOrder.cs" />
+    <Compile Include="../../src/UnknownInventoryTerminal/UI/Input/TerminalOrderBackdrop.cs" Link="TerminalOrderBackdrop.cs" />
     <Compile Include="../../src/UnknownInventoryTerminal/UI/Modal/TerminalModalInput.cs" Link="TerminalModalInput.cs" />
   </ItemGroup>
 </Project>

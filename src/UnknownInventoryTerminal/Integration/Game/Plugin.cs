@@ -29,8 +29,9 @@ namespace UnknownInventoryTerminal
         public const string PluginVersion = BuildVersion.Value;
         internal static Plugin? Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; } = null!;
-        internal static bool IsVisible => Instance?._window?.Visible == true;
-        internal static bool BlocksGameplay => IsVisible || (Instance != null && Instance._closedFrame == Time.frameCount);
+        internal static bool OnOrderBackpack => Instance?._pendingOrder is { Backdrop.Returning: false };
+        internal static bool IsVisible => Instance?._window?.Visible == true && !OnOrderBackpack;
+        internal static bool BlocksGameplay => Instance?._window?.Visible == true || (Instance != null && Instance._closedFrame == Time.frameCount);
         private int _closedFrame = -1;
         private TerminalWindow? _window;
         private Ae2TerminalSkin? _terminalSkin;
@@ -42,8 +43,7 @@ namespace UnknownInventoryTerminal
         private bool _inputReady, _sessionActive, _closing;
         private PlayerCamera? _sessionCamera;
         private Body? _sessionBody;
-        private (NeiBridge.OrderReturn? Order, PlayerCamera Camera, Body Body, WorldGeneration World,
-            GameObject Backpack, int ScrollRow)? _pendingOrder;
+        private (NeiBridge.OrderReturn? Order, WorldGeneration World, GameObject Backpack, TerminalOrderBackdrop Backdrop)? _pendingOrder;
         private Item? _terminalDragItem;
         private CursorLockMode _cursorLock;
         private bool _cursorVisible, _forceNoMovementValue, _radialOpen;
@@ -75,6 +75,13 @@ namespace UnknownInventoryTerminal
         private void Update()
         {
             if (_window == null) return;
+            if (_pendingOrder != null)
+            {
+                // NEI re-detects its host in LateUpdate (-300). Switching after that check
+                // makes OverlayActive false for the entire repaint. Never replay Escape here.
+                CheckOrderReturn();
+                return;
+            }
             if (!FluidBlocksInput && _terminalSkin!.SelectPack(SettingsBridge.SelectedTexturePack))
             {
                 _nativePanel?.RefreshSkin();
@@ -119,13 +126,24 @@ namespace UnknownInventoryTerminal
         private void LateUpdate()
         {
             _nativePanel?.FluidDialog?.EndInputFrame();
+            if (_pendingOrder is { } pending)
+            {
+                if (!OrderContextValid()) { Close(); return; }
+                HoldInput();
+                _shield?.SetVisible(true);
+                if (pending.Backdrop.Returning)
+                {
+                    pending.Backdrop.Dispose();
+                    _pendingOrder = null;
+                }
+                return;
+            }
             if (_backpackButton is { } button)
             {
                 var camera = PlayerCamera.main;
                 if (button.TakeClick(camera) && BackpackButtonVisible(camera) && TryOpenTerminal()) button.Hide();
                 else PresentBackpackButton(camera);
             }
-            if (_pendingOrder != null && _closedFrame != Time.frameCount) CheckOrderReturn();
             if (IsVisible)
             {
                 if (!SessionValid()) Close();
@@ -226,8 +244,8 @@ namespace UnknownInventoryTerminal
         internal bool TryGetTerminalBounds(out Rect screenBounds)
         {
             screenBounds = default;
-            if (_closing || _window?.Visible != true || !SessionValid()) return false;
-            screenBounds = _window.ScreenBounds;
+            if (_closing || !IsVisible || !SessionValid()) return false;
+            screenBounds = _window!.ScreenBounds;
             return true;
         }
 
@@ -235,7 +253,7 @@ namespace UnknownInventoryTerminal
         {
             entries = Array.Empty<InventoryEntry>();
             filteredRows = Array.Empty<InventoryRow>();
-            if (_closing || _window?.Visible != true || !_window.HasSnapshot || !SessionValid()) return false;
+            if (_closing || !IsVisible || !_window!.HasSnapshot || !SessionValid()) return false;
             entries = _window.Snapshot;
             filteredRows = _window.Rows;
             return true;
@@ -295,7 +313,8 @@ namespace UnknownInventoryTerminal
             if (PlayerCamera.main && PlayerCamera.main.recipeFilterField && PlayerCamera.main.recipeFilterField.isFocused) return false;
             return !GameInventoryAdapter.ChatFocused;
         }
-        private static bool BackpackButtonVisible(PlayerCamera? camera) => Application.isFocused && !BlocksGameplay &&
+        private static bool BackpackButtonVisible(PlayerCamera? camera) => !BlocksGameplay && BackpackAvailable(camera);
+        private static bool BackpackAvailable(PlayerCamera? camera) => Application.isFocused &&
             GameInventoryAdapter.IsLocalCamera(camera) && camera!.body.alive && camera.body.conscious &&
             camera.radialOpen && !camera.dragItem && !camera.currentContainer &&
             (!camera.containerMenu || !camera.containerMenu.activeInHierarchy) && !NativeModalOpen(camera) &&
@@ -321,24 +340,15 @@ namespace UnknownInventoryTerminal
 
         internal static bool OwnsBackpackPress(PlayerCamera camera) => Instance?._backpackButton?.OwnsPress(camera) == true;
 
-        internal bool TryOpenTerminal() => OpenTerminal(null);
-
-        private bool OpenTerminal(int? resumeRow)
+        internal bool TryOpenTerminal()
         {
             if (!isActiveAndEnabled || _closing || _sessionActive || !_inputReady || _window == null || !CanToggle()) return false;
             var camera = PlayerCamera.main;
             if (!GameInventoryAdapter.IsLocalCamera(camera) || !EventSystem.current ||
                 !camera.body.alive || !camera.body.conscious || camera.dragItem || NativeModalOpen(camera)) return false;
-            _pendingOrder = null;
             _sessionCamera = camera; _sessionBody = camera.body;
-            // The backpack was borrowed for NEI. Closing a resumed hotkey session must
-            // still restore the original cursor and radial, not the temporary backpack.
-            if (resumeRow is int row) _nativePanel!.ScrollRow = row;
-            else
-            {
-                _cursorLock = Cursor.lockState; _cursorVisible = Cursor.visible;
-                _radialOpen = camera.radialOpen;
-            }
+            _cursorLock = Cursor.lockState; _cursorVisible = Cursor.visible;
+            _radialOpen = camera.radialOpen;
             _forceNoMovementValue = _sessionBody.forceNoMovement;
             _selectedObject = EventSystem.current.currentSelectedGameObject;
             _sessionActive = true;
@@ -382,7 +392,7 @@ namespace UnknownInventoryTerminal
             Input.GetKey(KeyBinds.GetBind("iteminteract")) && GameInventoryAdapter.Owns(camera.body, camera.dragItem);
         internal bool TryCloseTerminal()
         {
-            if (_closing || _window?.Visible != true) return false;
+            if (_closing || _pendingOrder != null || _window?.Visible != true) return false;
             Close(preserveDrag: true);
             return true;
         }
@@ -394,52 +404,59 @@ namespace UnknownInventoryTerminal
                 GamePatches.PendingDragItem(camera, out _, out _) != null) return;
             var plugin = Instance!;
             var body = camera.body;
-            var world = WorldGeneration.world;
-            var row = plugin._nativePanel!.ScrollRow;
-            GameObject? backpack = null;
             var order = NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack);
-            // Even a rejected request may have borrowed the backpack. CanToggle bars same-frame reopens.
-            if (backpack != null) plugin._pendingOrder = (order, camera, body, world, backpack, row);
+            if (plugin._pendingOrder is { } pending)
+                plugin._pendingOrder = (order, pending.World, pending.Backpack, pending.Backdrop);
             if (order == null && camera && camera == PlayerCamera.main && camera.body == body)
                 camera.DoAlert(TerminalText.Get("inventory.orderUnavailable"));
 
             bool ReturnToBackpack()
             {
-                // HoldInput keeps the real radial open behind the shield. A container would
-                // prevent NEI from recognizing it as an inventory, so leave that session intact.
-                if (!camera.radialMenu || !camera.radialMenu.gameObject.activeInHierarchy || camera.currentContainer ||
-                    (camera.containerMenu && camera.containerMenu.activeSelf) || !plugin.TryCloseTerminal()) return false;
-                if (!camera || camera != PlayerCamera.main || camera.body != body) return false;
-                camera.radialOpen = true; // Closing normally restores false for a hotkey-opened terminal.
-                backpack = camera.radialMenu.gameObject;
+                if (!BackpackAvailable(camera) || !camera.radialMenu || !camera.radialMenu.gameObject.activeInHierarchy ||
+                    (camera.containerMenu && camera.containerMenu.activeSelf)) return false;
+                // DetectSurface(true) reads TerminalApi.IsOpen synchronously inside TryOpenOrder.
+                // Lend the active radial without tearing down the canvas, shield or session.
+                plugin._pendingOrder = (null, WorldGeneration.world, camera.radialMenu.gameObject,
+                    plugin._nativePanel!.BeginOrderBackdrop());
                 return true;
             }
         }
 
+        private bool OrderContextValid() => _pendingOrder is { } pending && _sessionActive &&
+            _sessionCamera == PlayerCamera.main && BackpackAvailable(_sessionCamera) && _sessionCamera!.body == _sessionBody &&
+            WorldGeneration.world == pending.World && _sessionCamera.radialMenu &&
+            _sessionCamera.radialMenu.gameObject == pending.Backpack && pending.Backpack.activeInHierarchy;
+
         private void CheckOrderReturn()
         {
             if (_pendingOrder is not { } pending) return;
-            var camera = pending.Camera;
-            if (camera && camera == PlayerCamera.main && camera.body == pending.Body && WorldGeneration.world == pending.World &&
-                camera.radialMenu && camera.radialMenu.gameObject == pending.Backpack && pending.Backpack.activeInHierarchy &&
-                BackpackButtonVisible(camera))
+            if (!OrderContextValid()) { Close(); return; }
+            var state = pending.Order?.Poll(Log) ?? (NeiBridge.IsModalOpen(Log)
+                ? NeiBridge.OrderState.Abandoned : NeiBridge.OrderState.Finished);
+            if (state == NeiBridge.OrderState.Waiting) return;
+            if (state == NeiBridge.OrderState.Abandoned || !CanToggle()) { Close(); return; }
+            try
             {
-                var state = pending.Order?.Poll(Log) ?? (NeiBridge.IsModalOpen(Log)
-                    ? NeiBridge.OrderState.Abandoned : NeiBridge.OrderState.Finished);
-                if (state == NeiBridge.OrderState.Waiting) return;
-                _pendingOrder = null;
-                if (state == NeiBridge.OrderState.Finished) OpenTerminal(pending.ScrollRow);
+                _window!.ResumeAfterOrder();
+                _nativePanel!.SetVisible(true);
+                pending.Backdrop.Resume();
             }
-            else _pendingOrder = null;
+            catch (Exception ex)
+            {
+                Logger.LogError("Terminal could not resume after NEI order. " + ex);
+                Close();
+            }
         }
 
         private void Close(bool preserveDrag = false)
         {
-            _pendingOrder = null;
             if (_closing) return;
             _closing = true;
+            var abandoningOrder = _pendingOrder != null;
             try
             {
+                _pendingOrder?.Backdrop.Dispose();
+                _pendingOrder = null;
                 try
                 {
                     if (!ReferenceEquals(_sessionCamera, null)) GamePatches.CancelPendingAction(_sessionCamera!);
@@ -458,19 +475,19 @@ namespace UnknownInventoryTerminal
                 }
                 finally
                 {
-                    try { EndSession(preserveDrag); }
+                    try { EndSession(preserveDrag, abandoningOrder); }
                     finally { _closing = false; }
                 }
             }
         }
-        private void EndSession(bool preserveDrag)
+        private void EndSession(bool preserveDrag, bool abandoningOrder)
         {
             if (!_sessionActive) return;
             // Validate the local camera, body and item before releasing session ownership.
             var handOff = preserveDrag && SessionValid() && HasHeldLocalDrag(_sessionCamera!);
             _sessionActive = false;
             _closedFrame = Time.frameCount;
-            if (_sessionCamera)
+            if (_sessionCamera && !abandoningOrder)
             {
                 if (!handOff) CancelDrag(_sessionCamera!);
                 _sessionCamera!.radialOpen = _radialOpen;
@@ -478,8 +495,9 @@ namespace UnknownInventoryTerminal
             _terminalDragItem = null;
             // Restore the exact body saved at open, even if main.body has changed.
             if (_sessionBody) _sessionBody!.forceNoMovement = _forceNoMovementValue;
-            Cursor.lockState = _cursorLock; Cursor.visible = _cursorVisible;
-            if (EventSystem.current)
+            // A new host or a manually closed backpack owns the current cursor and selection.
+            if (!abandoningOrder) { Cursor.lockState = _cursorLock; Cursor.visible = _cursorVisible; }
+            if (!abandoningOrder && EventSystem.current)
             {
                 EventSystem.current.SetSelectedGameObject(null);
                 if (_selectedObject && _selectedObject!.activeInHierarchy)
@@ -495,7 +513,8 @@ namespace UnknownInventoryTerminal
             if (camera.dragImage) camera.dragImage.enabled = false;
             UpdateDragActions(camera);
         }
-        internal static bool CanInteract(PlayerCamera camera) => IsVisible && Instance!.SessionValid() && camera == Instance._sessionCamera;
+        internal static bool CanInteract(PlayerCamera camera) => IsVisible && Instance!._pendingOrder == null &&
+            Instance.SessionValid() && camera == Instance._sessionCamera;
         internal static List<RaycastResult> FilterHits(List<RaycastResult> hits)
         {
             if (!IsVisible) return hits;
@@ -628,6 +647,9 @@ namespace UnknownInventoryTerminal
         private static bool PlayerCameraPrefix(PlayerCamera __instance)
         {
             if (!Plugin.BlocksGameplay) return true;
+            // Keep the native inventory toggle (including NEI's own keyboard capture) working.
+            // OrderContextValid observes a closed radial before HoldInput can reopen it.
+            if (Plugin.OnOrderBackpack && Input.GetKeyDown(KeyBinds.GetBind("toggleinventory"))) return true;
             var body = __instance.body;
             if (body)
             {

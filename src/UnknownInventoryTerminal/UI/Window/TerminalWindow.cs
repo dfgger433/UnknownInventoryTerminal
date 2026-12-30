@@ -69,6 +69,13 @@ namespace UnknownInventoryTerminal
         }
 
         internal void Open() { Visible = true; _closeRequested = false; FitToScreen(); Refresh(); }
+        internal void ResumeAfterOrder()
+        {
+            _buttons.Reset();
+            FitToScreen();
+            Refresh();
+        }
+
         internal void Close()
         {
             Visible = false;

@@ -142,7 +142,6 @@ namespace UnknownInventoryTerminal
         private bool _visible, _dirty = true, _prefabWarning, _descending, _thumbEnabled;
         private TerminalSortMode _sortMode;
         private int _scrollRow, _buttonBarButtonCount, _buttonBarScale;
-        internal int ScrollRow { get => _scrollRow; set => _scrollRow = value; }
         private string _query = "";
 
         internal NativeFlatInventoryPanel(ManualLogSource log, Ae2TerminalSkin skin)
@@ -324,6 +323,14 @@ namespace UnknownInventoryTerminal
                 Position(_buttonBar!, new Rect(_windowBounds.position, Vector2.zero));
             }
             if (geometryChanged) ApplyLayout();
+        }
+
+        internal TerminalOrderBackdrop BeginOrderBackdrop()
+        {
+            Chrome?.ReleaseSearchFocus();
+            _itemTooltip?.Hide();
+            _controlHint?.Hide();
+            return new TerminalOrderBackdrop(_root!.GetComponent<GraphicRaycaster>());
         }
 
         internal void BlockPointerInput(bool block)

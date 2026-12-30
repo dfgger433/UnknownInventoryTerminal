@@ -317,10 +317,14 @@ namespace UnknownInventoryTerminal
                 if (!ReferenceEquals(_windowField.GetValue(_plugin), window) || orders.IsInventory.Invoke(_plugin, null) is not true ||
                     orders.OverlayActive.Invoke(_plugin, null) is not true) return OrderState.Abandoned;
 
-                // Backing out to the library clears the product. Don't follow a different draft.
+                // Back/Escape from quantity goes through the library (no product) before
+                // leaving order mode. Keep the backdrop until exit, but never follow another draft.
                 if (orders.OrderMode.Invoke(window, null) is true)
-                    return string.Equals(orders.Product.GetValue(window) as string, browseId, StringComparison.OrdinalIgnoreCase)
+                {
+                    var product = orders.Product.GetValue(window) as string;
+                    return product == null || string.Equals(product, browseId, StringComparison.OrdinalIgnoreCase)
                         ? OrderState.Waiting : OrderState.Abandoned;
+                }
                 if (_modalOpenGetter.Invoke(window, null) is true) return OrderState.Abandoned;
 
                 // StartPatternOrder leaves order mode BEFORE starting the coroutine. Switching

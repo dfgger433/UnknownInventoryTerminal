@@ -189,7 +189,20 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
-        [DataRow("library")]
+        public void ExitingThroughTheLibraryKeepsTheOriginalReturnUntilOrderModeCloses()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            var order = NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack);
+            Assert.IsNotNull(order);
+            window.ChangeProduct(null);
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.ExitLibrary();
+            Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
+        }
+
+        [TestMethod]
         [DataRow("otherProduct")]
         [DataRow("disabled")]
         [DataRow("otherProvider")]
@@ -206,8 +219,11 @@ namespace UnknownInventoryTerminal.Tests
             Assert.IsNotNull(order);
             switch (change)
             {
-                case "library": window.ChangeProduct(null); break;
-                case "otherProduct": window.ChangeProduct("liquid:part"); break;
+                case "otherProduct":
+                    window.ChangeProduct(null);
+                    Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+                    window.ChangeProduct("liquid:part");
+                    break;
                 case "disabled": provider.OverlayActive = false; break;
                 case "otherProvider": Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(window); break;
                 case "otherWindow": provider.ReplaceWindow(); break;
@@ -376,6 +392,12 @@ namespace NotEnoughItems
         internal bool OrderMode { get; private set; }
         internal bool ModalOpen => OrderMode || LookedUp != null;
         internal void ChangeProduct(string? id) => _orderProduct = id;
+        internal void ExitLibrary()
+        {
+            Assert.IsTrue(OrderMode);
+            Assert.IsNull(_orderProduct);
+            OrderMode = false;
+        }
         private int? _reviewedAmount;
         internal void Review(int amount) => _reviewedAmount = amount;
         internal void BackToQuantity() => _reviewedAmount = null;
