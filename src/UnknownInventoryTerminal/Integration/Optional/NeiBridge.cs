@@ -279,15 +279,16 @@ namespace UnknownInventoryTerminal
                 // even a valid order opens the game's crafting panel instead of using the backpack.
                 if (orders.OverlayActive.Invoke(_plugin, null) is not true || orders.RequirePanel.Invoke(_plugin, null) is true ||
                     orders.AcceptsOrder.Invoke(window, null) is not true ||
-                    !(api?.IsAvailable() ?? LegacyResolved()) || !returnToBackpack()) return null;
+                    api?.IsAvailable() == false || (api?.OpenQuantity == null && !LegacyResolved()) ||
+                    !returnToBackpack()) return null;
 
-                // A host change resets NEI's view. Refresh before requesting the review, not after.
+                // A host change resets NEI's view. Refresh before opening the quantity editor.
                 orders.DetectSurface.Invoke(_plugin, new object[] { true });
                 if (orders.IsInventory.Invoke(_plugin, null) is not true || orders.OverlayActive.Invoke(_plugin, null) is not true ||
                     !ReferenceEquals(_windowField.GetValue(_plugin), window) || _modalOpenGetter.Invoke(window, null) is true) return null;
-                if (api != null)
+                if (api?.OpenQuantity is { } openQuantity)
                 {
-                    if (!api.RequestReview(browseId, out var reason))
+                    if (!openQuantity(browseId, 1, out var reason))
                     {
                         log.LogWarning("NEI rejected the order request: " + reason);
                         return null;
@@ -296,9 +297,15 @@ namespace UnknownInventoryTerminal
                 else
                 {
                     var legacy = orders.Legacy.Value;
-                    legacy.SwitchMode.Invoke(window, new object[] { "library" });
+                    if (legacy.SearchFocused?.Invoke(window, null) is true || legacy.RequestBlock?.Invoke(_plugin, null) != null)
+                        return null;
+                    legacy.SwitchMode(window);
                     // Entering legacy order mode reloads the library. Never open a recipe for a stale pattern.
-                    if (!LegacyResolved()) return null;
+                    if (!LegacyResolved())
+                    {
+                        legacy.SwitchMode(window);
+                        return null;
+                    }
                     legacy.OpenAmount.Invoke(window, new object[] { browseId, "library" });
                 }
                 return new OrderReturn(_plugin, window, browseId);
@@ -324,7 +331,7 @@ namespace UnknownInventoryTerminal
             private sealed class PatternOrders(Type plugin, Type window)
             {
                 internal readonly OrderApiV1? Api = OrderApiV1.Bind(plugin.Assembly);
-                internal readonly Lazy<LegacyOrders> Legacy = new(() => new LegacyOrders(window));
+                internal readonly Lazy<LegacyOrders> Legacy = new(() => new LegacyOrders(plugin, window));
                 internal readonly MethodInfo OverlayActive = RequireGetter(plugin, "OverlayActive", typeof(bool));
                 internal readonly MethodInfo RequirePanel = RequireGetter(plugin, "DebugRequireCraftingPanel", typeof(bool));
                 internal readonly MethodInfo IsInventory = RequireGetter(plugin, "IsNativeInventory", typeof(bool));
@@ -335,12 +342,20 @@ namespace UnknownInventoryTerminal
                 internal readonly FieldInfo Producing = RequireField(window, "_producing", typeof(bool));
             }
 
-            private sealed class LegacyOrders(Type window)
+            private sealed class LegacyOrders(Type plugin, Type window)
             {
                 internal readonly MethodInfo Resolve = RequireMethod(FindType(window.Assembly, "RecipePatternLibrary"), "Resolve",
                     FindType(window.Assembly, "Recipe"), new[] { typeof(string), FindType(window.Assembly, "Catalog") });
-                internal readonly MethodInfo SwitchMode = RequireMethod(window, "SwitchOrderMode", typeof(void), new[] { typeof(string) });
+                internal readonly MethodInfo? RequestBlock = plugin.GetMethod("OrderRequestBlock", AnyInstance, null, Type.EmptyTypes, null);
+                internal readonly MethodInfo? SearchFocused = FindGetter(window, "SearchFocused", typeof(bool));
                 internal readonly MethodInfo OpenAmount = RequireMethod(window, "OpenOrderAmount", typeof(void), new[] { typeof(string), typeof(string) });
+                // NEI 0.10 added the reloadPatterns parameter, before exposing the quantity API.
+                private readonly MethodInfo _switchMode = window.GetMethod("SwitchOrderMode", AnyInstance, null,
+                    new[] { typeof(string), typeof(bool) }, null) ??
+                    RequireMethod(window, "SwitchOrderMode", typeof(void), new[] { typeof(string) });
+
+                internal void SwitchMode(object target) => _switchMode.Invoke(target, _switchMode.GetParameters().Length == 2
+                    ? new object[] { "library", true } : new object[] { "library" });
             }
 
             internal bool Lookup(string browseId, bool usage)
@@ -407,32 +422,36 @@ namespace UnknownInventoryTerminal
         internal sealed class OrderApiV1
         {
             private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
-            private delegate bool Request(string outputId, int quantity, out string? reason);
+            internal delegate bool QuantityRequest(string outputId, int initialQuantity, out string? reason);
             private readonly Func<bool> _available;
-            private readonly Request _request;
+            internal readonly QuantityRequest? OpenQuantity;
 
-            // Only absence means legacy NEI. An incompatible API must not trigger a second path.
             internal static OrderApiV1? Bind(Assembly assembly) =>
                 assembly.GetType("NotEnoughItems.OrderApi") is { } type ? new OrderApiV1(type) : null;
 
-            private OrderApiV1(Type type)
+            internal OrderApiV1(Type type)
             {
                 if (type.GetProperty("ApiVersion", PublicStatic)?.GetValue(null) is not 1)
                     throw new NotSupportedException("Unsupported NEI OrderApi version.");
                 var available = type.GetProperty("IsAvailable", PublicStatic)?.GetGetMethod();
                 if (available?.ReturnType != typeof(bool)) throw new MissingMemberException(type.FullName, "IsAvailable");
                 _available = (Func<bool>)available.CreateDelegate(typeof(Func<bool>));
-                var request = type.GetMethod("TryRequestOrder", PublicStatic | BindingFlags.ExactBinding, null,
-                    new[] { typeof(string), typeof(int), typeof(string).MakeByRefType() }, null);
-                if (request?.ReturnType != typeof(bool) || !request.GetParameters()[2].IsOut)
-                    throw new MissingMethodException(type.FullName, "TryRequestOrder(string, int, out string)");
-                _request = (Request)request.CreateDelegate(typeof(Request));
+
+                // 0.10 and 0.11 both report v1. Only the former needs the legacy amount page;
+                // never submit a one-unit plan in place of the player's choice.
+                var signature = new[] { typeof(string), typeof(int), typeof(string).MakeByRefType() };
+                const BindingFlags flags = PublicStatic | BindingFlags.ExactBinding;
+                var open = type.GetMethod("TryOpenOrderQuantity", flags, null, signature, null);
+                if (open == null && type.GetMember("TryOpenOrderQuantity", PublicStatic).Length == 0 &&
+                    Valid(type.GetMethod("TryRequestOrder", flags, null, signature, null))) return;
+                if (!Valid(open)) throw new MissingMethodException(type.FullName, "TryOpenOrderQuantity(string, int, out string)");
+                OpenQuantity = (QuantityRequest)open!.CreateDelegate(typeof(QuantityRequest));
+
+                static bool Valid(MethodInfo? method) => method?.ReturnType == typeof(bool) &&
+                    !method.ContainsGenericParameters && method.GetParameters()[2].IsOut;
             }
 
             internal bool IsAvailable() => _available();
-
-            // Match NEI's initial amount: one new unit (one mL for liquids), not one batch.
-            internal bool RequestReview(string outputId, out string? reason) => _request(outputId, 1, out reason);
         }
 
         // These arguments are the common contract. Newer NEI adds optional description, rule-sort

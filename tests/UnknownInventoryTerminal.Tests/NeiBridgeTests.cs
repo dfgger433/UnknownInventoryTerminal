@@ -51,7 +51,7 @@ namespace UnknownInventoryTerminal.Tests
             Assert.IsFalse(NeiBridge.IsModalOpen(_log));
             Assert.IsNotNull(NeiBridge.TryOpenOrder(_log, entries[0].BrowseId, provider.ReturnToBackpack));
             Assert.IsTrue(NeiBridge.IsModalOpen(_log));
-            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "api:liquid:part:1" }, window.Events);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "quantity:liquid:part:1" }, window.Events);
             Assert.IsNull(window.LookedUp);
             Assert.IsTrue(NeiBridge.TryLookupRecipe(_log, entries[1].BrowseId));
             Assert.AreEqual(("item:part", false), window.LookedUp);
@@ -85,7 +85,7 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
-        public void HostMustActuallySwitchBeforeRequestingReview()
+        public void HostMustActuallySwitchBeforeSelectingQuantity()
         {
             var window = new NeiWindow();
             var provider = new Provider(window);
@@ -101,6 +101,8 @@ namespace UnknownInventoryTerminal.Tests
         [DataRow("unresolved_pattern")]
         [DataRow("busy")]
         [DataRow("surface_unavailable")]
+        [DataRow("player_unavailable")]
+        [DataRow("invalid_quantity")]
         public void RejectedRequestDoesNotRetryOrFallBackToRecipeLookup(string reason)
         {
             var window = new NeiWindow();
@@ -111,7 +113,7 @@ namespace UnknownInventoryTerminal.Tests
             var log = new ManualLogSource { Warning = warnings.Add };
             Assert.IsNull(NeiBridge.TryOpenOrder(log, "virtual:part", provider.ReturnToBackpack));
             StringAssert.Contains(warnings.Single(), reason);
-            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "api:virtual:part:1" }, window.Events);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "quantity:virtual:part:1" }, window.Events);
             Assert.IsFalse(window.ModalOpen);
             Assert.IsNull(window.LookedUp);
         }
@@ -134,6 +136,15 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
+        public void OnlyReviewOnlyV1CanUseLegacyAmountPage()
+        {
+            var api = new NeiBridge.OrderApiV1(typeof(ReviewOnlyApi));
+            Assert.IsTrue(api.IsAvailable());
+            Assert.IsNull(api.OpenQuantity);
+            Assert.ThrowsExactly<MissingMethodException>(() => new NeiBridge.OrderApiV1(typeof(MalformedQuantityApi)));
+        }
+
+        [TestMethod]
         public void ExplicitCancellationReturnsWithoutWaitingForProduction()
         {
             var window = new NeiWindow();
@@ -141,14 +152,16 @@ namespace UnknownInventoryTerminal.Tests
             Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
             var order = NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack);
             Assert.IsNotNull(order);
+            window.Review(3);
             window.Cancel();
             Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
         }
 
         [TestMethod]
-        [DataRow("item:part", true)]
-        [DataRow("liquid:part", false)]
-        public void OnlyReturnAfterBothOrderPageAndBackpackProductionFinish(string id, bool multiFrame)
+        [DataRow("item:part", 3, true)]
+        [DataRow("liquid:part", 250, false)]
+        [DataRow("virtual:part", 9999, true)]
+        public void OnlyReturnAfterBothOrderPageAndBackpackProductionFinish(string id, int amount, bool multiFrame)
         {
             var window = new NeiWindow();
             var provider = new Provider(window);
@@ -157,6 +170,11 @@ namespace UnknownInventoryTerminal.Tests
             var order = NeiBridge.TryOpenOrder(_log, id, provider.ReturnToBackpack);
             Assert.IsNotNull(order);
             Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.Review(amount);
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.BackToQuantity();
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.Review(amount);
 
             window.Confirm();
             Assert.IsFalse(NeiBridge.IsModalOpen(_log), "The page is already closed during crafting.");
@@ -167,7 +185,7 @@ namespace UnknownInventoryTerminal.Tests
             }
             window.Finish();
             Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
-            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "api:" + id + ":1" }, window.Events);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", $"quantity:{id}:1", $"start:{id}:{amount}" }, window.Events);
         }
 
         [TestMethod]
@@ -194,7 +212,7 @@ namespace UnknownInventoryTerminal.Tests
                 case "otherProvider": Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(window); break;
                 case "otherWindow": provider.ReplaceWindow(); break;
                 case "otherHost": provider.IsNativeInventory = false; break;
-                case "otherModal": window.Confirm(); window.Finish(); window.Lookup("item:part", false); break;
+                case "otherModal": window.Review(1); window.Confirm(); window.Finish(); window.Lookup("item:part", false); break;
             }
             Assert.AreEqual(NeiBridge.OrderState.Abandoned, order.Poll(_log));
         }
@@ -235,7 +253,7 @@ namespace UnknownInventoryTerminal.Tests
             }
             Assert.IsNotNull(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId, provider.ReturnToBackpack));
             Assert.IsNull(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId, provider.ReturnToBackpack), "Don't replace an open draft.");
-            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "api:item:part:1" }, window.Events);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "quantity:item:part:1" }, window.Events);
         }
 
         [TestMethod]
@@ -271,6 +289,23 @@ namespace UnityEngine
 // Structural doubles for the optional provider. Deliberately keep the same private reflection surface.
 namespace NotEnoughItems
 {
+    internal static class ReviewOnlyApi
+    {
+        public static int ApiVersion => 1;
+        public static bool IsAvailable => true;
+        public static bool TryRequestOrder(string outputId, int quantity, out string? reason) =>
+            throw new AssertFailedException("Do not skip quantity selection.");
+    }
+
+    internal static class MalformedQuantityApi
+    {
+        public static int ApiVersion => 1;
+        public static bool IsAvailable => true;
+        public static bool TryOpenOrderQuantity(string outputId, int quantity, ref string? reason) => true;
+        public static bool TryRequestOrder(string outputId, int quantity, out string? reason) =>
+            throw new AssertFailedException("A malformed quantity API is not a legacy provider.");
+    }
+
     internal static class OrderApi
     {
         public static int ApiVersion { get; set; } = 1;
@@ -278,12 +313,18 @@ namespace NotEnoughItems
         internal static string? Rejection { get; set; }
         internal static NeiWindow? Window { get; set; }
 
-        public static bool TryRequestOrder(string outputId, int quantity, out string? reason)
+        public static bool TryRequestOrder(string outputId, int quantity, out string? reason) =>
+            throw new AssertFailedException("Review must follow the player's edit in NEI.");
+
+        public static bool TryOpenOrderQuantity(string outputId, out string? reason) =>
+            TryOpenOrderQuantity(outputId, 1, out reason);
+
+        public static bool TryOpenOrderQuantity(string outputId, int quantity, out string? reason)
         {
-            Window!.Events.Add($"api:{outputId}:{quantity}");
+            Window!.Events.Add($"quantity:{outputId}:{quantity}");
             reason = Rejection;
             if (reason != null) return false;
-            Window.Review(outputId);
+            Window.SelectQuantity(outputId);
             return true;
         }
 
@@ -335,8 +376,13 @@ namespace NotEnoughItems
         internal bool OrderMode { get; private set; }
         internal bool ModalOpen => OrderMode || LookedUp != null;
         internal void ChangeProduct(string? id) => _orderProduct = id;
+        private int? _reviewedAmount;
+        internal void Review(int amount) => _reviewedAmount = amount;
+        internal void BackToQuantity() => _reviewedAmount = null;
         internal void Confirm()
         {
+            Assert.IsNotNull(_reviewedAmount);
+            Events.Add($"start:{_orderProduct}:{_reviewedAmount}");
             Cancel();
             _producing = true;
         }
@@ -352,7 +398,7 @@ namespace NotEnoughItems
             _producing = false;
         }
         internal (string, bool)? LookedUp { get; private set; }
-        internal void Review(string id)
+        internal void SelectQuantity(string id)
         {
             OrderMode = true;
             _orderProduct = id;
