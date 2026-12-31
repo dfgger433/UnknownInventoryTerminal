@@ -136,7 +136,9 @@ namespace UnknownInventoryTerminal
             private readonly object _plugin;
             private readonly FieldInfo _windowField, _catalogField, _orderPatternsField;
             private readonly FieldInfo? _descriptionIndexField;
-            private readonly MethodInfo _patternsGetter, _lookup, _modalOpenGetter;
+            private readonly MethodInfo _patternsGetter, _modalOpenGetter;
+            private readonly MethodInfo? _queryPatterns;
+            private readonly Lazy<RecipeLookup> _lookup;
             private readonly Lazy<PatternOrders> _orders;
             private readonly MethodInfo _rowOutputId, _rowDisplayName, _rowIsLiquid, _rowIsCraftable, _rowRecipe, _recipeName;
             private readonly MethodInfo _tryGetItem, _icon, _color;
@@ -163,16 +165,14 @@ namespace UnknownInventoryTerminal
                 _catalogField = RequireField(windowType, "_catalog", catalogType);
                 _orderPatternsField = RequireField(windowType, "_orderPatterns", libraryType);
                 _patternsGetter = RequireGetter(libraryType, "Patterns", typeof(IEnumerable));
+                _queryPatterns = FindGetter(windowType, "QueryPatterns", libraryType);
                 var openLocal = libraryType.GetMethod("OpenLocal", AnyStatic, null, Type.EmptyTypes, null);
                 if (openLocal?.ReturnType == libraryType) _openLocalLibrary = openLocal;
                 _modalOpenGetter = RequireGetter(windowType, "ModalOpen", typeof(bool));
 
-                // Order-only hooks must not disable browsing or right-click lookup on older providers.
+                // A change to either action must not disable the other action or browsing.
                 _orders = new Lazy<PatternOrders>(() => new PatternOrders(pluginType, windowType));
-                var bookmarkData = assembly.GetType("NotEnoughItems.BookmarkItemData");
-                _lookup = bookmarkData != null && windowType.GetMethod("Lookup", AnyInstance, null,
-                    new[] { typeof(string), typeof(bool), bookmarkData }, null) is { } lookup && lookup.ReturnType == typeof(void)
-                    ? lookup : RequireMethod(windowType, "Lookup", typeof(void), new[] { typeof(string), typeof(bool), typeof(string[]) });
+                _lookup = new Lazy<RecipeLookup>(() => new RecipeLookup(windowType));
 
                 _orderRows = new OrderRows(queryType, rowType, catalogType, _patternsGetter.ReturnType, itemType, sortType, pinyinType);
                 if (_orderRows.ReadsDescription)
@@ -223,15 +223,16 @@ namespace UnknownInventoryTerminal
                 if (window == null) return null;
                 var catalog = _catalogField.GetValue(window);
                 if (catalog == null) return null;
-                var library = _orderPatternsField.GetValue(window);
-                if (library == null)
+                // Use the same read-only first load as OrderApi.GetPatterns, without migrating files
+                // or converting the entire library to public snapshots on each search.
+                var library = _queryPatterns != null ? _queryPatterns.Invoke(window, null) : _orderPatternsField.GetValue(window);
+                if (library == null && _queryPatterns == null)
                 {
-                    // NEI normally loads the saved library on first entering order mode. Use its
-                    // loader without switching views, then share the same library with NEI edits/reloads.
                     library = _openLocalLibrary?.Invoke(null, null);
                     if (library == null) return null;
                     _orderPatternsField.SetValue(window, library);
                 }
+                if (library == null) return null;
                 var patterns = _patternsGetter.Invoke(library, null);
                 if (patterns == null) return null;
                 var pinyin = _pinyinGetter?.Invoke(_plugin, null);
@@ -279,16 +280,16 @@ namespace UnknownInventoryTerminal
                 // even a valid order opens the game's crafting panel instead of using the backpack.
                 if (orders.OverlayActive.Invoke(_plugin, null) is not true || orders.RequirePanel.Invoke(_plugin, null) is true ||
                     orders.AcceptsOrder.Invoke(window, null) is not true ||
-                    api?.IsAvailable() == false || (api?.OpenQuantity == null && !LegacyResolved()) ||
+                    api?.IsAvailable() == false || (api?.OpenDraft == null && !LegacyResolved()) ||
                     !returnToBackpack()) return null;
 
                 // A host change resets NEI's view. Refresh before opening the quantity editor.
                 orders.DetectSurface.Invoke(_plugin, new object[] { true });
                 if (orders.IsInventory.Invoke(_plugin, null) is not true || orders.OverlayActive.Invoke(_plugin, null) is not true ||
                     !ReferenceEquals(_windowField.GetValue(_plugin), window) || _modalOpenGetter.Invoke(window, null) is true) return null;
-                if (api?.OpenQuantity is { } openQuantity)
+                if (api?.OpenDraft is { } openDraft)
                 {
-                    if (!openQuantity(browseId, 1, out var reason))
+                    if (!openDraft(browseId, 1, out var reason))
                     {
                         log.LogWarning("NEI rejected the order request: " + reason);
                         return null;
@@ -321,7 +322,8 @@ namespace UnknownInventoryTerminal
                 // leaving order mode. Keep the backdrop until exit, but never follow another draft.
                 if (orders.OrderMode.Invoke(window, null) is true)
                 {
-                    var product = orders.Product.GetValue(window) as string;
+                    // Interactive orders have no product until the player encodes the recipe.
+                    var product = (orders.Product.GetValue(window) ?? orders.AwaitingPattern?.GetValue(window)) as string;
                     return product == null || string.Equals(product, browseId, StringComparison.OrdinalIgnoreCase)
                         ? OrderState.Waiting : OrderState.Abandoned;
                 }
@@ -343,6 +345,7 @@ namespace UnknownInventoryTerminal
                 internal readonly MethodInfo AcceptsOrder = RequireGetter(window, "AcceptsMiddleOrder", typeof(bool));
                 internal readonly MethodInfo OrderMode = RequireGetter(window, "OrderMode", typeof(bool));
                 internal readonly FieldInfo Product = RequireField(window, "_orderProduct", typeof(string));
+                internal readonly FieldInfo? AwaitingPattern = window.GetField("_awaitingOrderPattern", AnyInstance);
                 internal readonly FieldInfo Producing = RequireField(window, "_producing", typeof(bool));
             }
 
@@ -366,7 +369,7 @@ namespace UnknownInventoryTerminal
             {
                 var window = _windowField.GetValue(_plugin);
                 if (window == null) return false;
-                _lookup.Invoke(window, new object?[] { browseId, usage, null });
+                _lookup.Value.Invoke(window, browseId, usage);
                 return true;
             }
 
@@ -423,12 +426,38 @@ namespace UnknownInventoryTerminal
             }
         }
 
+        internal sealed class RecipeLookup
+        {
+            private readonly MethodInfo _method;
+            private readonly bool _takesContents;
+
+            internal RecipeLookup(Type window)
+            {
+                // Ordinary lookup does not request container inspection (LookupShortcut does).
+                var bookmark = window.Assembly.GetType("NotEnoughItems.BookmarkItemData");
+                _method = Find(typeof(string), typeof(bool)) ??
+                    (bookmark == null ? null : Find(typeof(string), typeof(bool), bookmark)) ??
+                    Find(typeof(string), typeof(bool), typeof(string[])) ??
+                    throw new MissingMethodException(window.FullName, "Lookup");
+                _takesContents = _method.GetParameters().Length == 3;
+
+                MethodInfo? Find(params Type[] signature)
+                {
+                    var method = window.GetMethod("Lookup", AnyInstance | BindingFlags.ExactBinding, null, signature, null);
+                    return method?.ReturnType == typeof(void) && !method.ContainsGenericParameters ? method : null;
+                }
+            }
+
+            internal void Invoke(object window, string id, bool usage) => _method.Invoke(window,
+                _takesContents ? new object?[] { id, usage, null } : new object[] { id, usage });
+        }
+
         internal sealed class OrderApiV1
         {
             private const BindingFlags PublicStatic = BindingFlags.Public | BindingFlags.Static;
             internal delegate bool QuantityRequest(string outputId, int initialQuantity, out string? reason);
             private readonly Func<bool> _available;
-            internal readonly QuantityRequest? OpenQuantity;
+            internal readonly QuantityRequest? OpenDraft;
 
             internal static OrderApiV1? Bind(Assembly assembly) =>
                 assembly.GetType("NotEnoughItems.OrderApi") is { } type ? new OrderApiV1(type) : null;
@@ -441,18 +470,22 @@ namespace UnknownInventoryTerminal
                 if (available?.ReturnType != typeof(bool)) throw new MissingMemberException(type.FullName, "IsAvailable");
                 _available = (Func<bool>)available.CreateDelegate(typeof(Func<bool>));
 
-                // 0.10 and 0.11 both report v1. Only the former needs the legacy amount page;
-                // never submit a one-unit plan in place of the player's choice.
+                // All three generations report v1. Choose once by signature, never retry a
+                // rejected request or submit a one-unit plan in place of the player's choice.
                 var signature = new[] { typeof(string), typeof(int), typeof(string).MakeByRefType() };
                 const BindingFlags flags = PublicStatic | BindingFlags.ExactBinding;
-                var open = type.GetMethod("TryOpenOrderQuantity", flags, null, signature, null);
-                if (open == null && type.GetMember("TryOpenOrderQuantity", PublicStatic).Length == 0 &&
-                    Valid(type.GetMethod("TryRequestOrder", flags, null, signature, null))) return;
-                if (!Valid(open)) throw new MissingMethodException(type.FullName, "TryOpenOrderQuantity(string, int, out string)");
-                OpenQuantity = (QuantityRequest)open!.CreateDelegate(typeof(QuantityRequest));
+                var open = Find("TryOpenOrder") ?? Find("TryOpenOrderQuantity");
+                if (open != null) OpenDraft = (QuantityRequest)open.CreateDelegate(typeof(QuantityRequest));
+                else if (type.GetMember("TryOpenOrderQuantity", PublicStatic).Length != 0 ||
+                         type.GetMember("TryOpenOrder", PublicStatic).Length != 0 || Find("TryRequestOrder") == null)
+                    throw new MissingMethodException(type.FullName, "TryOpenOrderQuantity(string, int, out string)");
 
-                static bool Valid(MethodInfo? method) => method?.ReturnType == typeof(bool) &&
-                    !method.ContainsGenericParameters && method.GetParameters()[2].IsOut;
+                MethodInfo? Find(string name)
+                {
+                    var method = type.GetMethod(name, flags, null, signature, null);
+                    return method?.ReturnType == typeof(bool) && !method.ContainsGenericParameters &&
+                        method.GetParameters()[2].IsOut ? method : null;
+                }
             }
 
             internal bool IsAvailable() => _available();

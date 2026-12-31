@@ -55,6 +55,20 @@ namespace UnknownInventoryTerminal.Tests
             Assert.IsNull(window.LookedUp);
             Assert.IsTrue(NeiBridge.TryLookupRecipe(_log, entries[1].BrowseId));
             Assert.AreEqual(("item:part", false), window.LookedUp);
+            Assert.IsTrue(NeiBridge.TryLookupRecipe(_log, entries[0].BrowseId, usage: true));
+            Assert.AreEqual(("liquid:part", true), window.LookedUp);
+        }
+
+        [TestMethod]
+        public void LegacyLookupsKeepTypedIdAndPassNoContainerContents()
+        {
+            var bookmark = new BookmarkLookup();
+            new NeiBridge.RecipeLookup(bookmark.GetType()).Invoke(bookmark, "virtual:part", false);
+            Assert.AreEqual(("virtual:part", false), bookmark.Last);
+            var contents = new ContentsLookup();
+            new NeiBridge.RecipeLookup(contents.GetType()).Invoke(contents, "liquid:part", true);
+            Assert.AreEqual(("liquid:part", true), contents.Last);
+            Assert.ThrowsExactly<MissingMethodException>(() => new NeiBridge.RecipeLookup(typeof(object)));
         }
 
         [TestMethod]
@@ -103,6 +117,8 @@ namespace UnknownInventoryTerminal.Tests
         [DataRow("surface_unavailable")]
         [DataRow("player_unavailable")]
         [DataRow("invalid_quantity")]
+        [DataRow("manual_only")]
+        [DataRow("no_producer")]
         public void RejectedRequestDoesNotRetryOrFallBackToRecipeLookup(string reason)
         {
             var window = new NeiWindow();
@@ -140,8 +156,45 @@ namespace UnknownInventoryTerminal.Tests
         {
             var api = new NeiBridge.OrderApiV1(typeof(ReviewOnlyApi));
             Assert.IsTrue(api.IsAvailable());
-            Assert.IsNull(api.OpenQuantity);
+            Assert.IsNull(api.OpenDraft);
             Assert.ThrowsExactly<MissingMethodException>(() => new NeiBridge.OrderApiV1(typeof(MalformedQuantityApi)));
+        }
+
+        [TestMethod]
+        public void OlderQuantityApiStillOpensTheEditorWithoutReview()
+        {
+            var api = new NeiBridge.OrderApiV1(typeof(QuantityApi));
+            Assert.IsNotNull(api.OpenDraft);
+            Assert.IsTrue(api.OpenDraft("liquid:part", 250, out var reason));
+            Assert.IsNull(reason);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void InteractiveOrderTracksTheOriginalProductWhileChoosingARecipe(bool changed)
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            OrderApi.ChooseRecipe = true;
+            var order = NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack);
+            Assert.IsNotNull(order);
+            CollectionAssert.AreEqual(new[] { "backpack", "refresh", "choose:item:part:1" }, window.Events);
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            if (changed)
+            {
+                window.ChoosePattern("liquid:part");
+                Assert.AreEqual(NeiBridge.OrderState.Abandoned, order.Poll(_log));
+                return;
+            }
+            window.SelectQuantity("item:part");
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.Review(12);
+            window.Confirm();
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.Finish();
+            Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
         }
 
         [TestMethod]
@@ -305,6 +358,37 @@ namespace UnityEngine
 // Structural doubles for the optional provider. Deliberately keep the same private reflection surface.
 namespace NotEnoughItems
 {
+    internal sealed class BookmarkLookup
+    {
+        internal (string, bool)? Last;
+        private void Lookup(string id, bool usage, BookmarkItemData? data)
+        {
+            Assert.IsNull(data);
+            Last = (id, usage);
+        }
+    }
+
+    internal sealed class ContentsLookup
+    {
+        internal (string, bool)? Last;
+        private void Lookup(string id, bool usage, string[]? contents)
+        {
+            Assert.IsNull(contents);
+            Last = (id, usage);
+        }
+    }
+
+    internal static class QuantityApi
+    {
+        public static int ApiVersion => 1;
+        public static bool IsAvailable => true;
+        public static bool TryOpenOrderQuantity(string outputId, int quantity, out string? reason)
+        {
+            reason = null;
+            return outputId == "liquid:part" && quantity == 250;
+        }
+    }
+
     internal static class ReviewOnlyApi
     {
         public static int ApiVersion => 1;
@@ -327,20 +411,25 @@ namespace NotEnoughItems
         public static int ApiVersion { get; set; } = 1;
         public static bool IsAvailable { get; set; } = true;
         internal static string? Rejection { get; set; }
+        internal static bool ChooseRecipe { get; set; }
         internal static NeiWindow? Window { get; set; }
 
         public static bool TryRequestOrder(string outputId, int quantity, out string? reason) =>
             throw new AssertFailedException("Review must follow the player's edit in NEI.");
 
-        public static bool TryOpenOrderQuantity(string outputId, out string? reason) =>
-            TryOpenOrderQuantity(outputId, 1, out reason);
+        public static bool TryOpenOrderQuantity(string outputId, int quantity, out string? reason) =>
+            throw new AssertFailedException("Never retry or bypass interactive ordering on 0.18.");
 
-        public static bool TryOpenOrderQuantity(string outputId, int quantity, out string? reason)
+        public static bool TryOpenOrder(string outputId, out string? reason) =>
+            throw new AssertFailedException("Bind the explicit quantity overload.");
+
+        public static bool TryOpenOrder(string outputId, int quantity, out string? reason)
         {
-            Window!.Events.Add($"quantity:{outputId}:{quantity}");
+            Window!.Events.Add($"{(ChooseRecipe ? "choose" : "quantity")}:{outputId}:{quantity}");
             reason = Rejection;
             if (reason != null) return false;
-            Window.SelectQuantity(outputId);
+            if (ChooseRecipe) Window.ChoosePattern(outputId);
+            else Window.SelectQuantity(outputId);
             return true;
         }
 
@@ -350,6 +439,7 @@ namespace NotEnoughItems
             IsAvailable = true;
             Window = null;
             Rejection = null;
+            ChooseRecipe = false;
         }
     }
 
@@ -381,13 +471,15 @@ namespace NotEnoughItems
     internal sealed class NeiWindow
     {
         private readonly Catalog _catalog = new();
-        private RecipePatternLibrary? _orderPatterns = null; // Set by the bridge on first browse.
+        private RecipePatternLibrary? _orderPatterns;
+        private RecipePatternLibrary QueryPatterns => _orderPatterns ??= new();
         private readonly DescriptionSearchIndex _descriptionIndex = new();
         internal CatalogItem Art => _catalog.Art;
         internal RecipePatternLibrary? Library => _orderPatterns;
         internal List<string> Events { get; } = new();
         internal bool AcceptsMiddleOrder { get; set; } = true;
         private string? _orderProduct;
+        private string? _awaitingOrderPattern;
         private bool _producing;
         internal bool OrderMode { get; private set; }
         internal bool ModalOpen => OrderMode || LookedUp != null;
@@ -420,12 +512,20 @@ namespace NotEnoughItems
             _producing = false;
         }
         internal (string, bool)? LookedUp { get; private set; }
+        internal void ChoosePattern(string id)
+        {
+            OrderMode = true;
+            _awaitingOrderPattern = id;
+        }
         internal void SelectQuantity(string id)
         {
             OrderMode = true;
+            _awaitingOrderPattern = null;
             _orderProduct = id;
         }
-        internal void Lookup(string id, bool usage, BookmarkItemData? data = null) => LookedUp = (id, usage);
+        internal void Lookup(string id, bool usage) => LookedUp = (id, usage);
+        internal void LookupShortcut(string id, bool usage, BookmarkItemData? data) =>
+            throw new AssertFailedException("Ordinary lookup must not request container inspection.");
         internal void PublishExpandedDescription() => _descriptionIndex.Text = "filter";
     }
 
@@ -452,7 +552,7 @@ namespace NotEnoughItems
     internal sealed class RecipePatternLibrary
     {
         internal IReadOnlyList<RecipePattern> Patterns { get; init; } = [new("item:part"), new("liquid:part"), new("item:gone")];
-        internal static RecipePatternLibrary OpenLocal() => new();
+        internal static RecipePatternLibrary OpenLocal() => throw new AssertFailedException("Use the read-only snapshot.");
     }
 
     internal sealed record OrderPatternRow(string OutputId, string DisplayName, Recipe? Recipe)
