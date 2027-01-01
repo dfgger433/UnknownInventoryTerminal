@@ -1,108 +1,100 @@
 # Unknown Inventory Terminal
 
-Casualties Unknown 的客户端背包物品终端。本项目提供 Unity 原生终端，不再包含 WebUI 网页前端。
+**English** · [简体中文](docs/zh/README.md) · [English Docs](docs/en/README.md) · [Changelog](docs/en/CHANGELOG.md)
 
-## 项目声明
+Unknown Inventory Terminal (UIT) brings items scattered across your bags in *Casualties: Unknown* into a single native Unity window for fast searching, comparison, and direct interaction. It is a client-side mod with a pure Unity UI and no web frontend.
 
-**早期版本：** 本模组仍处于早期开发阶段，功能和接口可能调整。自动化测试不能替代游戏内实测；单机交互和 Together 联机的验证范围见[兼容性说明](docs/COMPATIBILITY.md)。
+> **Early Development & AI Disclosure:** This mod is still in early development; features and APIs may change. AI-assisted tooling was used during development—AI assistance is not an in-game feature. For single-player and *Together* multiplayer verification boundaries, see [Compatibility & Verification](docs/en/COMPATIBILITY.md).
 
-**AI 使用：** 本项目在开发过程中使用了 AI 辅助；AI 辅助不属于模组的游戏内功能。
+## Installation & First Launch
 
-## 终端 0.8.0
+1. Install [BepInEx 5.4.x (x64)](https://github.com/BepInEx/BepInEx) into your *Casualties: Unknown* directory, launch the game once so BepInEx creates its folders, then close the game. Install [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib) and verify `BepInEx/plugins/CUCoreLib.dll` exists (local verification uses CUCoreLib 1.1).
+2. **From a runtime ZIP:** Extract the entire `UnknownInventoryTerminal` folder from `UnknownInventoryTerminal-1.0.0.zip` into `BepInEx/plugins/` so that `BepInEx/plugins/UnknownInventoryTerminal/UnknownInventoryTerminal.dll` exists. Do not copy only the main DLL, and do not nest an extra `UnknownInventoryTerminal` folder.
+   **From source:** Follow [Build & Install from Source](#build--install-from-source) below.
+3. Launch the game, enter a run, and press **F7**. You can also open the vanilla backpack and left-click the purple **ME Terminal** button to the right of the encumbrance area. When opened via that button, closing the terminal returns you to the vanilla backpack. The button is automatically hidden while dragging items, inspecting a container, pausing, or trading.
+4. Type an item name or bag name into the search field. Right-click clears the search box; press `Enter` to exit text editing. Click the top-right close button to exit the terminal. Rebind the hotkey under **Settings → Input/Controls → Open inventory terminal** using a keyboard key (mouse buttons are ignored by the global toggle poll).
 
-- 只读取本地玩家的真实物品实例，按实例身份去重；不复制物品、不修改真实容器层级。
-- 终端窗口固定在屏幕中央，不可拖动。打开时不显示原版径向物品栏或容器面板。上部是六列可搜索仓储网格，下部显示双手、主槽位和装备，不受搜索过滤。
-- 同种物品按自身数据分别合并计数，不限所在背包。耐久、收藏、标签、颜色、弹药、电池、容器内容等有差别时分格显示。例如 3 袋 100 mL 水和 2 袋 20 mL 水会显示为两格，数量分别为 3 和 2。混合液按每种成分的实际含量比较。
-- 主槽位从左到右按游戏槽位索引排列：主手 `0`、副手 `1`，随后是其余槽位；数字是槽号，不是新增快捷键。装备格绑定游戏的 `wearSlotId`，空槽也显示。CUCoreLib 新注册的可穿戴物品会自动补进装备栏，先填满本行，再增加完整的六格行；屏幕放不下时可在装备栏用滚轮逐行查看。
-- 打开原版背包，左键点击负重区右侧的紫色 ME 终端按钮。通过按钮打开时，退出终端会回到原版背包。拖动物品、打开容器或进入暂停、交易等界面时，入口会隐藏；也可使用设置中的快捷键（默认 `F7`）。
-- 右键清空搜索框，`Enter` 退出编辑。右上角关闭终端；左侧可切换名称/数量排序、升/降序及终端高度。用滚轮或右侧滑块逐行滚动。
-- 加载兼容的 Inventory Rule Sorter 后，左侧排序按钮会在名称、数量、规则之间循环。规则模式下，点击方向箭头可在规则原序和反序之间切换，重启游戏后仍保留选择。混合视图中的 NEI 配方产物仍按 NEI 原序接在仓储分组之后。
-- 加载兼容的 Not Enough Items（NEI）后，左侧排序按钮下方会显示浏览按钮。左键依次切换「已存储/可合成」「已存储」「可合成」，悬停可看当前模式。「可合成」只显示 NEI 下单模式中已编码且当前可用的样板。右键查看配方。
-- 左键或中键在同一样板上按下并松开，切换到 NEI「选择数量」页。输入希望新增的件数（液体按 mL），默认 1，范围 1–9999。点击「下一步」或按回车，NEI 会按所选数量、配方和库存计算批次及缺料。计划页可返回修改数量，从数量页返回则回到库存终端；只有满足开工条件并点击「开始」才会制作。
-- 终端优先使用 NEI 的 `OrderApi.TryOpenOrder`。若列表显示后样板失效且仍有生产配方，可在 NEI 中重新选择配方并编码，再选数量。没有该接口时使用 `TryOpenOrderQuantity`，0.10 和更早的兼容版本沿用原生数量页。在计划页取消或制作结束后会返回库存终端并刷新库存；主动关闭背包则不会自动返回。若无法下单，请先关闭打开的容器，并确认 NEI 已启用且未开启 `DebugRequireCraftingPanel`。
-- 直接从合并格拖出一件物品，无需先展开。单击仍可逐件查看。实际物品继续使用原版 `ContainerItem` / `InvButton` 交互。悬停时由原版生成物品说明，终端以 Unity 默认 IMGUI 字体显示，保留灰蓝外框、原版图标、CUCoreLib 物品和展开描述按键。
-- 拖到相应的装备格可穿戴，拖到手持或穿戴的容器格可直接存入。拖到上部仓储网格时，自动模式按最小剩余容量或最高减重选取容器；手动模式请直接拖到目标容器格。
-- 将工具拖到装有电池的设备上并松开拖拽键，可卸下电池；也可以将合适的电池拖到空设备上装入。其他可组合物品也沿用原版规则。作为放置目标的合并格仍需先展开并指定具体物品，固定栏内重排仍优先。
-- 将装有液体的具体容器拖到另一个有空间的液体容器上，再松开拖拽键。弹窗中可输入整数毫升或拖动横向滑块，点击「转移」才会倒入；点「取消」不改变两件物品。转移上限取来源存量和目标剩余容量中较小的一项。
-- 将终端中的具体物品拖出窗口，在游戏画面内松开原拖拽键可把它丢到地上。仅拖出但不松手不会丢弃；拖回窗口内可照常操作。
-- 将物品拖到左侧对应按钮。在「倒空容器」上按住鼠标左键可持续倒液，松开即停；在「使用物品」上单击左键使用。若左键也是拖拽键，先松开，再按一次左键；若拖拽用的是其他键，可以拖住时直接按左键。移开鼠标或右键可取消等待中的操作。倒液仍调用原版逻辑，并复用 Together 原有同步消息；客机使用自己的背包物品时，主机无需安装本模组，但必须运行兼容的 Together。物品转移交互前校验本地归属，不直接调用 `LoadItem`。
-- 拖动物品到左侧的锁定按钮并松开，即可将这件物品固定到仓储首行；把已固定的物品拖到同一按钮即可解锁。拖动固定栏中的物品可调整顺序；固定栏不受搜索或排序影响，超过六件时可滚动固定栏或点击页码翻页。关掉终端再打开仍保留当前角色持有物品的固定状态；不写入存档。
-- 点击终端左侧的「设置」按钮，可切换语言、选择容器摆放规则或关闭默认开启的「使用后保持拖动」。开启时，使用后仍可用的同一物品会继续随按住的拖拽键移动；如果已松开拖拽键，可在使用按钮上连续单击。物品用完、鼠标离开等待中的按钮或右键取消时，不会继续使用。点击右上角返回库存；终端快捷键位于游戏的「设置 → 输入/控制」。安装兼容的 JustUnknownCharacters（JUC）时自动接入拼音匹配，未安装时仍可普通搜索。
+**Updating or uninstalling:** Close the game first and back up any custom material packs or language files. To update, replace the runtime files under `BepInEx/plugins/UnknownInventoryTerminal/`. To uninstall, delete that folder. Settings are stored in the BepInEx config file; pinned items stay in memory only and are never written to your save.
 
-自动化测试覆盖库存投影、搜索、六列布局与装备扩展补行，以及屏幕 JSON、图集裁切和资源边界；Unity 实际渲染、原版物品交互和 Together 主客机链路仍需在目标游戏版本中实机验收，见[兼容性说明](docs/COMPATIBILITY.md)。
+## Terminal 1.0.0: Browsing & Search
 
-## 构建
+- **Real instances only:** Reads only the local player's real item instances, deduplicated by instance identity. Never duplicates items or alters real container hierarchies.
+- **Fixed centered window:** Centered on screen and non-draggable. While open, the vanilla radial inventory and container panels stay hidden. The top section is a 6-column searchable storage grid; the bottom section displays hands, main slots, and equipment, unaffected by search filters.
+- **State-aware stacking:** Identical items are grouped and counted across all carried bags only when their item state matches. Items differing in durability, favorite state, tags, color, ammo, battery, liquid mixture/amount, or nested container contents appear in separate cells (for example, 3 × 100 mL water bags and 2 × 20 mL water bags appear as two cells showing `3` and `2`). Liquid mixtures compare exact per-reagent amounts.
+- **Hands, main slots & equipment:** Main slots run left to right by game slot index: main hand (`0`), off hand (`1`), followed by the remaining slots—these numbers are slot IDs, not extra hotkeys. Equipment cells bind to the game's `wearSlotId` (including empty slots). Wearables registered via CUCoreLib are appended automatically, filling the current row first before adding full 6-slot rows; scroll the equipment section row by row if it exceeds screen height.
+- **Search syntax & pinyin:** Case-insensitive. Spaces mean AND, `|` means OR, and a `*` prefix matches item IDs only (for example, `medical *bandage | water` matches items containing `medical` with `bandage` in their ID, or anything matching `water`). Installing a compatible version of [Just Unknown Characters (JUC)](https://github.com/XeronOwO/Just-Unknown-Characters) automatically enables pinyin matching; standard search works without it.
+- **Sorting, height & scrolling:** Use the left toolbar to switch sort mode (name / quantity), sort direction (ascending / descending), and terminal height (*Small*, *Medium*, *Tall*, *Full height*). Scroll row by row with the mouse wheel or the right-hand scrollbar.
 
-在本项目目录运行：
+## Optional Sorting & Crafting
 
-```powershell
-.\scripts\Build.ps1 -GameRoot 'D:\stam\steamapps\common\Casualties Unknown'
-```
+- **Inventory Rule Sorter:** When a compatible version of Inventory Rule Sorter is loaded, the left sort button cycles through *Name*, *Quantity*, and *Rules*. In *Rules* mode, the direction arrow toggles between normal and reversed rule order and persists across restarts. In the mixed browse view, NEI recipe outputs stay appended after storage groups in NEI's native order.
+- **Not Enough Items (NEI):** When a compatible version of NEI is loaded, a browse-mode button appears beneath the sort button. Left-click cycles through *Stored / Craftable*, *Stored*, and *Craftable* (hover to see the active mode). *Craftable* shows only encoded, currently available patterns from NEI order mode. Right-click a pattern to view its recipe.
+- **Ordering from patterns:** Press and release left or middle mouse on the same pattern to open NEI's **Select Quantity** page. Enter the desired count (or mL for liquids; default `1`, range `1–9999`), then click **Next** or press `Enter` so NEI calculates batches and missing materials from your inventory. From the plan page you can go back to adjust quantity; returning from the quantity page brings you back to the terminal. Crafting starts only when prerequisites are met and you click **Start**.
+- **NEI API & fallback behavior:** The terminal prefers NEI's `OrderApi.TryOpenOrder` (allowing you to re-pick and re-encode a recipe in NEI if a listed pattern became stale while recipes still exist), falls back to `TryOpenOrderQuantity`, and retains the legacy quantity page for NEI 0.10 and earlier. Canceling the plan or finishing crafting returns to the terminal and refreshes inventory; actively closing the backpack does not pull you back. If ordering is unavailable, close any open container and verify NEI is enabled with `DebugRequireCraftingPanel` turned off.
 
-脚本构建插件、复制 GUI 资源，并运行单元测试和输入门测试，不需要 Node.js/npm。需要 .NET SDK、本机游戏 Managed DLL、BepInEx 5 和 `BepInEx/plugins/CUCoreLib.dll`。
+## Drag, Drop, Use & Pinning
 
-每交付一次兼容更新，按语义版本规则更新[版本配置](src/Directory.Build.props)并同步[更新记录](docs/CHANGELOG.md)；日常修复通常递增补丁位（例如 `0.4.1` → `0.4.2`），功能或兼容性边界发生阶段性变化时再递增次版本号。同一版本的重复测试构建不加版；插件加载日志与两个 DLL 使用同一版本源。
+- **Direct drag-out:** Drag a single item straight out of a stacked cell without expanding it first. Single-click still opens the per-instance list. Concrete items keep vanilla `ContainerItem` / `InvButton` behavior; tooltips are generated by the game and rendered with Unity's default IMGUI font while preserving the blue-gray frame, inline icons, CUCoreLib details, and expand-description key.
+- **Equip & store:** Drop an item onto a matching equipment slot to wear it, or onto a held/worn container slot to store it directly. Dropping onto the upper storage grid uses your configured container placement rule (*Smallest remaining capacity* or *Highest weight reduction* in auto mode; in *Manual* mode, drop directly onto the desired container slot).
+- **Batteries & item combinations:** Dragging a tool onto a battery-powered device and releasing removes its battery; dragging a compatible battery onto an empty device installs it. Other combinable items follow vanilla rules. Stacked cells still need to be expanded when used as a drop *target*, and reordering inside the pinned bar takes priority.
+- **Precise fluid transfer:** Drag a concrete container holding liquid onto another liquid container with free space and release. In the dialog, enter an integer mL value or drag the horizontal slider. Only clicking **Transfer** pours liquid; **Cancel** leaves both items untouched. The cap is the smaller of source volume and target free space.
+- **Drag out to drop:** Drag a concrete item outside the terminal window and release the drag key over the game view to drop it on the ground. Dragging outside without releasing does not drop it; dragging back inside resumes normal handling.
+- **Left action bar (Drain & Use):** Drag an item onto the left action buttons. Hold left mouse on **Empty container** to pour continuously and release to stop; click left mouse on **Use item** to use it. If left mouse is also your drag key, release first and then press left mouse; if you drag with another key, you can press left mouse while holding drag. Move the cursor away or right-click to cancel a pending action. Draining calls vanilla logic and reuses *Together*'s existing sync message—when a client uses its own backpack items, the host does not need UIT installed, only a compatible *Together* build. Local ownership is checked before transfers; `LoadItem` is never called directly.
+- **Pinned bar:** Drag an item onto the lock button and release to pin it to the top storage row; drag a pinned item onto the same button to unlock it. Drag pinned items to reorder them. The pinned bar ignores search and sorting, and scrolls or pages when holding more than 6 items. Pins persist across closing and reopening the terminal for items held by the current character and are never written to saves.
+- **In-terminal settings:** Click **Settings** on the left toolbar to switch terminal language (independent of the game language), choose the container placement rule, select the UI material pack, or toggle **Keep item after action** (enabled by default). When enabled, a still-usable item stays ready after use—continuing with a held drag key or allowing repeated clicks on the action button if released. Depleting the item, moving off the pending button, or right-clicking ends the action. Click the top-right button to return to inventory.
 
-### GitHub Actions 自动发布
+## Troubleshooting
 
-[发布工作流](.github/workflows/release.yml)支持以下三种触发方式：
+- **Hotkey does nothing:** Exit any focused text input, drag operation, or modal dialog, verify your keybind uses a keyboard key (mouse buttons are ignored), and check `BepInEx/LogOutput.log` for `Unknown Inventory Terminal 1.0.0 loaded; native inventory bridge ready.`. If the log reports `disabled: required input hooks unavailable`, check your game version, dependency versions, and earlier patch errors in the log.
+- **Missing items or patterns:** Clear the search box and check the browse mode. The upper storage grid excludes items currently held or worn in the lower loadout section; *Craftable* lists only encoded, available NEI patterns rather than every recipe. The browse button is hidden when NEI is not installed.
+- **Multiplayer drain or combine refused:** Single-player does not require *Together*. In multiplayer, if UIT cannot verify safe synchronization hooks or item registration, it refuses the action rather than mutating local state. Unity rendering, vanilla item interactions, and *Together* host/client chains still require in-game acceptance testing; see [Compatibility & Verification](docs/en/COMPATIBILITY.md).
 
-1. 推送 `v*.*.*` 版本标签（例如 `v0.7.1`）；
-2. 推送到 `master` 分支且 [`src/Directory.Build.props`](src/Directory.Build.props) 中的 `<Version>` 发生变化；
-3. 在 GitHub Actions 页面手动运行 `Release` 工作流（`workflow_dispatch`，留空即按当前版本源匹配同名标签，也可填入如 `v0.7.1` 对既有版本补跑）。
+## Build & Install from Source
 
-触发发布时，工作流依次执行 [`scripts/Build.ps1`](scripts/Build.ps1)（Release 构建、单元测试与输入门测试）、[`scripts/Package.ps1`](scripts/Package.ps1)（打包 `dist/UnknownInventoryTerminal-<版本>.zip`）与 [`scripts/Publish-GitHubRelease.ps1`](scripts/Publish-GitHubRelease.ps1)，使用仓库内置 `GITHUB_TOKEN`（`contents: write`）通过 GitHub REST API 直接创建或更新**公开**的 GitHub Release（`draft=false`、`prerelease=false`）：标签为 `v<版本>`，标题为 `Unknown Inventory Terminal v<版本>`，正文取自 [`docs/CHANGELOG.md`](docs/CHANGELOG.md) 中对应版本的条目，并上传 `dist/UnknownInventoryTerminal-<版本>.zip`（重跑会原地更新说明与同名附件）。
-
-由于插件编译依赖本机安装的 Casualties: Unknown 游戏程序集、BepInEx 5 与 `CUCoreLib.dll`（GitHub 托管 Runner 不含这些外部二进制），构建与发布作业默认运行在 `[self-hosted, windows, x64]` 自助 Runner 上：
-
-- **Runner 标签**：在已安装游戏依赖、PowerShell 7 与 .NET SDK 的 Windows 机器上为仓库注册 x64 自助 Runner 即可匹配默认标签；如需指定自定义标签组，可在仓库 Actions 变量 `UIT_RUNNER_LABELS` 中配置 JSON 数组（例如 `["self-hosted","windows","x64","uit-release"]`）。
-- **游戏目录**：可通过仓库 Actions 变量或 Runner 环境变量 `UIT_GAME_ROOT` 显式指定游戏根目录（例如 `D:\stam\steamapps\common\Casualties Unknown`）；未设置时脚本会自动检查工作区上层目录及本机 Steam 库路径。
-- **离线预检**：本地可运行 `pwsh -File .\scripts\Publish-GitHubRelease.ps1 -PrepareOnly` 校验当前版本的标签、标题、更新说明与 `dist` 发布压缩包。公开分发前仍请核对下方的[许可审计与发布清单](docs/LICENSE-AUDIT.md)。
-
-## 安装
-
-关闭游戏后运行：
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/) (required by the test suite) alongside a local *Casualties: Unknown* installation with BepInEx 5 and `CUCoreLib.dll`. From the repository root in PowerShell (replace the example path with your game directory):
 
 ```powershell
-.\scripts\Install.ps1 -GameRoot 'D:\stam\steamapps\common\Casualties Unknown'
+$game = 'D:\SteamLibrary\steamapps\common\Casualties Unknown'
+.\scripts\Build.ps1 -GameRoot $game
+# After build and tests pass, close the game and install:
+.\scripts\Install.ps1 -GameRoot $game
 ```
 
-安装脚本只向模组专用目录复制插件 DLL、Core DLL、GUI 屏幕描述、贴图、授权声明和语言文件，不修改游戏 DLL、Together 或存档。终端只使用原生窗口，旧的 `UseLegacyWebUi` 配置不再生效。
+- [`scripts/Build.ps1`](scripts/Build.ps1) builds the plugin and Core against your local game Managed DLLs, copies GUI resources to `dist/`, and runs [unit tests and the input-shield test harness](docs/en/CORE-TESTS.md). Node.js/npm is not required. Building alone does not update an installed plugin.
+- [`scripts/Install.ps1`](scripts/Install.ps1) copies runtime files into `BepInEx/plugins/UnknownInventoryTerminal/`, preserves existing PNGs and extra language packs in the target folder, and never touches game DLLs, *Together*, or save files. The legacy `UseLegacyWebUi` option is no longer used.
+- [`scripts/Package.ps1`](scripts/Package.ps1) builds a local runtime archive at `dist/UnknownInventoryTerminal-1.0.0.zip` without running tests or installing.
 
-## 源码结构
+For source directory layout, semantic versioning rules, and the GitHub Actions automated release pipeline, see [Development & Release Guide](docs/en/DEVELOPMENT.md).
 
-源码按功能目录组织，物理移动不改变现有 C# 命名空间或程序集边界：
+## GUI Resources & Material Packs
 
-- [`src/UnknownInventoryTerminal.Core/Domain/`](src/UnknownInventoryTerminal.Core/Domain/)：与 Unity 无关的库存投影、搜索及容器数据模型。
-- [`src/UnknownInventoryTerminal/Api/`](src/UnknownInventoryTerminal/Api/)：对外的 `TerminalApi` / `TerminalItemsApi`。
-- [`src/UnknownInventoryTerminal/Presentation/`](src/UnknownInventoryTerminal/Presentation/)：布局、交互状态、贴图 schema、装备和本地化等逻辑。
-- [`src/UnknownInventoryTerminal/UI/`](src/UnknownInventoryTerminal/UI/)：原生窗口、设置、输入、工具提示和弹窗。
-- [`src/UnknownInventoryTerminal/Integration/`](src/UnknownInventoryTerminal/Integration/)：游戏补丁、设置绑定、可选拼音接入。
+Open **Settings → Terminal material** inside the terminal to switch between the built-in **Default** pack, **Modernity Dark**, and any custom pack installed under `resourcepacks/` next to the plugin DLL. Your selection is saved, and any missing textures fall back per control to the default pack. To replace a single sprite or rearrange an entire atlas, start with the minimal example in the [Material Pack Authoring Guide](docs/en/MATERIAL-PACK-STRUCTURE.md).
 
-## GUI 资源
+Packs follow NeoForge's namespace conventions, grouping textures under `terminal`, `settings`, `storage`, `fluid`, and `widgets` for runtime slicing and composition. Per-file origins and licenses are documented in the [Default Pack Notice](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt) and [Modernity Dark Pack Notice](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt).
 
-在终端左侧打开 **设置 → UI 材质**，可在默认、Modernity 暗色和已安装的自制包间切换。选择会保存，没提供的贴图按控件回退默认。插件从 DLL 同级的 `resourcepacks/` 读取材质包；要换一张图或重排整个图集，请从[材质包编写指南](docs/MATERIAL-PACK-STRUCTURE.md)的最小示例开始。
+## Credits
 
-包内沿用 NeoForge 的命名空间约定，贴图按 `terminal`、`settings`、`storage`、`fluid`、`widgets` 用途归类，界面在运行时裁切和重组。逐项来源和许可见[默认包素材声明](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)与[暗色包素材声明](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
+- **UI artwork & layout:** Thanks to Ridanisaurus Rid, AlgorithmX2, and contributors of [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) for GUI textures and terminal layout reference; Ranzu, WanQueen, and contributors of [Modernity-GTNH-UI](https://github.com/ModernityGTNH/Modernity-GTNH-UI) and N247S of [CreativeCore](https://github.com/GTNH-Museum/CreativeCore) (the fluid slider rail and thumb trace back to both projects); and the [NeoForge documentation](https://docs.neoforged.net/docs/1.21.1/misc/resourcelocation/) for resource namespace conventions. This mod does not require Minecraft, AE2, or NeoForge at runtime.
+- **Runtime & compatibility:** Thanks to [Casualties: Unknown](https://store.steampowered.com/app/4576490/) for the native item interface, plus [Unity](https://unity.com/), [BepInEx](https://github.com/BepInEx/BepInEx), [HarmonyX](https://github.com/BepInEx/HarmonyX), [CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib), [Json.NET](https://www.newtonsoft.com/json), and [TextMesh Pro](https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html). [Together](https://github.com/creaturefeaturelarry/casualties-together) provides optional multiplayer compatibility, and [Just Unknown Characters](https://github.com/XeronOwO/Just-Unknown-Characters) provides optional pinyin search. None of these dependencies are bundled.
+- **Reference projects:** Thanks to Aakber's [Unknown Enough Items (UEI)](https://github.com/MAakber/Unknown-Enough-Items) for input-gating reference; UEI is not a runtime dependency.
+- **Development & testing:** Thanks to [.NET](https://dotnet.microsoft.com/), [MSTest](https://github.com/microsoft/testfx), and [Fluent Assertions](https://fluentassertions.com/). Test dependencies are not distributed with the mod; see the audit below regarding Fluent Assertions 8's non-commercial community license.
 
-## 鸣谢
+## Licenses & Distribution
 
-- **界面素材与设计**：感谢 [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2) 的 Ridanisaurus Rid、AlgorithmX2 等创作者提供 GUI 贴图和终端布局参考，以及 [Modernity-GTNH-UI](https://github.com/ModernityGTNH/Modernity-GTNH-UI) 的 Ranzu、WanQueen 等贡献者和 [CreativeCore](https://github.com/GTNH-Museum/CreativeCore) 的 N247S，流体滑轨和滑块的素材可追溯到两个项目。感谢 [NeoForge](https://docs.neoforged.net/docs/1.21.1/misc/resourcelocation/) 的资源组织文档；本模组不依赖 Minecraft、AE2 或 NeoForge 运行时。
-- **运行与兼容**：感谢 [Casualties: Unknown](https://store.steampowered.com/app/4576490/) 的原生物品界面，以及 [Unity](https://unity.com/)、[BepInEx](https://github.com/BepInEx/BepInEx)、[HarmonyX](https://github.com/BepInEx/HarmonyX)、[CUCoreLib](https://github.com/jimmyking9999999/CUCoreLib)、[Json.NET](https://www.newtonsoft.com/json) 和 [TextMesh Pro](https://docs.unity3d.com/Packages/com.unity.textmeshpro@3.0/manual/index.html)。[Together](https://github.com/creaturefeaturelarry/casualties-together) 提供可选的联机兼容，[Just Unknown Characters](https://github.com/XeronOwO/Just-Unknown-Characters) 提供可选拼音搜索。这些依赖不与本模组一起打包。
-- **参考项目**：感谢 Aakber 的 [Unknown Enough Items（UEI）](https://github.com/MAakber/Unknown-Enough-Items) 提供输入拦截参考；UEI 不是安装前置。
-- **开发与测试**：感谢 [.NET](https://dotnet.microsoft.com/)、[MSTest](https://github.com/microsoft/testfx) 和 [Fluent Assertions](https://fluentassertions.com/)；测试依赖不随模组分发，Fluent Assertions 8 的非商业社区许可见下方审计。
+- **Code:** First-party code (plugin, Core, tests, tools, and build scripts) is licensed under [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`). Any binary distribution of the plugin DLLs must include the license text and provide corresponding source for the exact version per GPLv3 Section 6. Third-party dependencies keep their own licenses.
+- **Textures:** GUI artwork is **not** covered by the code's GPLv3 license. Applied Energistics 2 artwork (including local adaptations) and Modernity Dark artwork are recorded under **CC BY-NC-SA 3.0**; the default pack's Modernity fluid slider and rail revisions are recorded under **CC BY-NC-SA 4.0**, which does not confirm redistribution rights for the underlying CreativeCore originals. See the [Default Pack Notice](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt) and [Modernity Dark Pack Notice](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt).
+- **Distribution notice:** The complete archive is currently intended for local verification only. Before public redistribution, confirm redistribution rights for the CreativeCore base textures used by the fluid slider/rail, the Modernity Dark assets, and the fallback states atlas—or replace them with original assets. See the full [License Audit & Release Checklist](docs/en/LICENSE-AUDIT.md).
 
-## 许可证与发布
+## Documentation
 
-**代码：** 本项目自有代码（含插件、Core、测试、工具和构建脚本）采用 [GNU GPL v3.0](LICENSE)，SPDX 标识为 `GPL-3.0-only`。发布插件 DLL 时，须随附许可证并按 GPLv3 第 6 节提供同版本的对应源码；第三方依赖保留各自许可证。
-
-**贴图：** 贴图不纳入代码的 GPLv3 授权。AE2 贴图及本地改编和 Modernity 暗色素材按 **CC BY-NC-SA 3.0** 记录；默认包的 Modernity 流体滑块和滑轨修订按 **CC BY-NC-SA 4.0** 记录，不代表 CreativeCore 底图权利已确认。具体归属见[默认包素材声明](resourcepacks/default/assets/unknowninventoryterminal/NOTICE.txt)与[暗色包素材声明](resourcepacks/modernity_dark/assets/unknowninventoryterminal/NOTICE.txt)。
-
-**发布：** 当前整包仅供本地验证。公开分发前，须确认流体滑轨、滑块的 CreativeCore 底图，以及 Modernity 暗色素材和备用状态图集的再分发权利，或换成原创素材；其余条件见[许可审计与发布清单](docs/LICENSE-AUDIT.md)。
-
-## 文档
-
-- [兼容性依据和未实测风险](docs/COMPATIBILITY.md)
-- [终端界面与物品 API（含接入示例）](docs/TERMINAL-API.md)
-- [外部搜索 API](docs/SEARCH-API.md)
-- [NexusMods 发布文案（描述、权限与更新记录）](docs/nexusmods/README.md)
+- [English Documentation Index](docs/en/README.md) · [中文文档（简体中文 README）](docs/zh/README.md)
+- [Development & Release Guide](docs/en/DEVELOPMENT.md)
+- [Compatibility Evidence & Unverified Risks](docs/en/COMPATIBILITY.md)
+- [Terminal UI & Items API (with integration examples)](docs/en/TERMINAL-API.md)
+- [External Search API](docs/en/SEARCH-API.md)
+- [Material Pack Authoring Guide](docs/en/MATERIAL-PACK-STRUCTURE.md)
+- [Automated Core Tests](docs/en/CORE-TESTS.md)
+- [Third-Party License Audit & Release Checklist](docs/en/LICENSE-AUDIT.md)
+- [Changelog (English)](docs/en/CHANGELOG.md) · [Canonical Changelog (ZH)](docs/CHANGELOG.md)
+- [Repository Description & Topics](docs/en/DESCRIPTION.md)
+- [NexusMods Publishing Copy](docs/en/nexusmods/README.md)

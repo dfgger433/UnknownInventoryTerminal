@@ -1,0 +1,4 @@
+# NexusMods「Short description」候选文本（简体中文）
+# 字段上限 255 字符（含空格）；直接整行复制下方正文即可。
+
+《Casualties: Unknown》Unity 原生物品终端：六列按状态分组可搜索仓储、直接拖出取件、装备栏扩展、液体精确转移、固定栏、材质包切换，纯客户端，可选 NEI 与 Together 联机兼容。

@@ -1,0 +1,87 @@
+[center][size=5][b]Unknown Inventory Terminal[/b][/size]
+[size=4][i]A native Unity inventory terminal for Casualties: Unknown[/i][/size][/center]
+
+[line]
+
+[b]Overview[/b]
+
+Unknown Inventory Terminal (UIT) opens one native Unity window in the center of the screen and keeps every item interaction on the game's own logic. It reads the local character's real item instances, groups identical items by full item state across all bags, and never duplicates items, rewrites container hierarchies, or adds custom network messages.
+
+While the terminal is open, the vanilla radial inventory and container panels stay hidden.
+
+[b]Features[/b]
+
+[list][*][b]Native window with hotkey & backpack button[/b] — fixed in the center of the screen and non-draggable. Open and close with a keyboard hotkey (default [b]F7[/b], rebindable under [i]Settings -> Input/Controls[/i]; mouse buttons are ignored) or click the purple [b]ME Terminal[/b] button next to the vanilla backpack's encumbrance display.
+
+[*][b]Searchable 6-column state-aware grid[/b] — identical items are grouped and counted across bags only when their state matches (durability, tags, color, favorite state, ammo, battery, liquid mixture/amount, and nested container contents). Spaces mean AND, | means OR, and * searches item IDs only; right-click clears search and [i]Enter[/i] leaves editing. Installing [i]Just Unknown Characters[/i] automatically adds pinyin matching.
+
+[*][b]Direct drag-out & instance inspection[/b] — drag a single item straight out of a stacked cell without expanding it first, or click the cell to browse individual instances. Concrete items retain vanilla [i]ContainerItem[/i] / [i]InvButton[/i] interaction and vanilla-generated tooltips (including CUCoreLib details and expandable descriptions).
+
+[*][b]Smooth large-inventory browsing[/b] — reuses stable projections and virtualizes visible rows to reduce hitching with 2,000+ items.
+
+[*][b]Sorting, height & scrolling[/b] — sort by name or quantity (ascending or descending), cycle four terminal heights ([i]Small[/i], [i]Medium[/i], [i]Tall[/i], [i]Full height[/i]), and scroll with the mouse wheel or scrollbar. Installing [i]Inventory Rule Sorter[/i] adds reversible [i]Rules[/i] sorting.
+
+[*][b]Optional NEI craftable browsing & ordering[/b] — when a compatible [i]Not Enough Items (NEI)[/i] build is installed, switch between [i]Stored / Craftable[/i], [i]Stored[/i], and [i]Craftable[/i] views, right-click patterns to view recipes, or left/middle-click encoded patterns to place orders through NEI's quantity and plan pages.
+
+[*][b]Hands, main slots & expanded equipment[/b] — main hand (0), off hand (1), and remaining main slots run left to right (slot indices, not extra hotkeys). Equipment cells bind to [i]wearSlotId[/i] including empty slots and automatically append CUCoreLib-registered wearables in scrollable 6-slot rows. Unusable slots display a red no-entry marker.
+
+[*][b]Drag to equip, store, combine, or swap batteries[/b] — drop onto an equipment cell to wear, onto a container cell to store directly, or onto the storage grid using your configured placement rule ([i]Smallest remaining capacity[/i], [i]Highest weight reduction[/i], or [i]Manual[/i]). Dragging tools/batteries onto concrete devices handles battery removal/installation and vanilla combinations first.
+
+[*][b]Precise fluid transfer & drag-out drop[/b] — drag one concrete liquid container onto another with free space for an exact mL / slider transfer dialog. Dragging a concrete item outside the terminal window and releasing drops it on the ground.
+
+[*][b]Left action bar & reorderable pinned bar[/b] — drop onto [i]Empty container[/i] and hold left mouse to drain continuously; drop onto [i]Use item[/i] and left-click to use (with optional [i]Keep item after action[/i]). Drop onto the lock button to pin items to the top row and drag pinned items to reorder; pins never touch save files.
+
+[*][b]In-terminal settings & material packs[/b] — switch terminal language (English / Simplified Chinese), container placement rule, [i]Keep item after action[/i], and UI material packs ([i]Default[/i], [i]Modernity Dark[/i], or custom packs under [i]resourcepacks/[/i]).[/list]
+
+[b]Requirements[/b]
+
+[list][*][b]Required:[/b] Casualties: Unknown (Steam)
+[*][b]Required:[/b] BepInEx 5.4.x (x64) — local development uses 5.4.23.5
+[*][b]Required:[/b] CUCoreLib 1.1+ — settings, keybind, and wearable registration
+[*][b]Optional:[/b] Casualties Together — client-side multiplayer compatibility
+[*][b]Optional:[/b] Just Unknown Characters (JUC) — pinyin search
+[*][b]Optional:[/b] Not Enough Items (NEI) — craftable browsing and ordering
+[*][b]Optional:[/b] Inventory Rule Sorter — rule-based sorting[/list]
+
+The plugin targets .NET Standard 2.1 and runs under BepInEx 5. It does not require Minecraft, Applied Energistics 2, or NeoForge at runtime.
+
+[b]Installation[/b]
+
+[b]1.[/b] Install BepInEx 5.4.x (x64) into the game directory and launch the game once so BepInEx generates its folders.
+[b]2.[/b] Install CUCoreLib so that [i]BepInEx/plugins/CUCoreLib.dll[/i] exists.
+[b]3.[/b] Extract the downloaded archive and copy the entire [i]UnknownInventoryTerminal[/i] folder into [i]BepInEx/plugins/[/i] so [i]BepInEx/plugins/UnknownInventoryTerminal/UnknownInventoryTerminal.dll[/i] exists.
+[b]4.[/b] Launch the game and press [b]F7[/b] (or click the purple ME Terminal button in the vanilla backpack).
+
+The mod only uses its own plugin folder and BepInEx config file; it never modifies game DLLs, Together, or save files.
+
+[b]Uninstallation[/b]
+
+Close the game and delete [i]BepInEx/plugins/UnknownInventoryTerminal[/i]. Nothing is written to save files; optional leftover config entries in BepInEx's config folder can also be removed.
+
+[b]Multiplayer[/b]
+
+UIT is client-side. A client managing its own backpack does not require the host to install UIT, provided the host runs a compatible Together version. Container draining, fluid transfer, and item combinations reuse Together's existing sync hooks; if safe synchronization cannot be verified, the action is refused without mutating local state. UIT adds no custom network messages.
+
+[b]Verification Status[/b]
+
+Automated tests cover inventory projection, state-aware stacking, search, 6-column layout, equipment expansion, screen JSON/atlas cropping, texture packs, input shielding, and optional bridge logic. Actual Unity rendering, vanilla item interactions, and live Together host/client chains still require in-game verification on the target game version. The mod is in early development, so features and interfaces may still change.
+
+[b]Credits & Licenses[/b]
+
+[list][*]Code: [b]GNU GPL v3.0 only[/b] ([url=https://www.gnu.org/licenses/gpl-3.0.html]GPL-3.0-only[/url]).
+[*]GUI textures are not covered by the GPL: Applied Energistics 2 artwork (Ridanisaurus Rid, AlgorithmX2 et al.) and Modernity Dark artwork are recorded under [b]CC BY-NC-SA 3.0[/b]; Modernity-GTNH-UI / CreativeCore fluid slider artwork is recorded as [b]CC BY-NC-SA 4.0[/b] (CreativeCore base-art rights require confirmation before public redistribution). Non-commercial terms apply to artwork only.
+[*]Runtime and compatibility credits: Casualties: Unknown, Unity / TextMesh Pro, BepInEx, HarmonyX, CUCoreLib, Json.NET, and optional integrations (Together, Just Unknown Characters, NEI, Inventory Rule Sorter). None are bundled.
+[*]Attribution details and per-file conditions are in [i]resourcepacks/*/assets/unknowninventoryterminal/NOTICE.txt[/i] inside the archive.
+[*]AI-assisted tooling was used during development; it is not an in-game feature.[/list]
+
+[b]Frequently Asked Questions[/b]
+
+[b]The hotkey does nothing.[/b] Confirm CUCoreLib is installed, exit any focused text box or modal dialog, and make sure the keybind in [i]Settings -> Input/Controls[/i] is a keyboard key (mouse buttons are ignored).
+
+[b]Why is the vanilla inventory hidden while the terminal is open?[/b] By design: the terminal replaces the browsing view while open and restores the vanilla backpack when opened via the backpack button.
+
+[b]Do I need Together?[/b] Not for single-player. Together is only needed for multiplayer, and the host needs a compatible Together version rather than UIT.
+
+[b]Does the mod modify my save?[/b] No. Pinned items are stored in memory for the current character only; settings live in the BepInEx config file.
+
+[b]Why don't I see pinyin search, rule sorting, or craftable patterns?[/b] Each is an optional integration requiring Just Unknown Characters, Inventory Rule Sorter, or Not Enough Items (NEI) respectively.

@@ -1,0 +1,4 @@
+# NexusMods Short Description (English)
+# Limit: 255 characters including spaces. Copy the single line below directly.
+
+A native Unity inventory terminal for Casualties: Unknown: searchable state-aware 6-column grid, direct drag-out, expanded wearables, fluid transfer, pin bar, material packs, and optional NEI/Together support.
