@@ -14,6 +14,7 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="InventoryBenchmark" />
     <ProjectReference Include="..\..\src\UnknownInventoryTerminal.Core\UnknownInventoryTerminal.Core.csproj" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Style\Ae2ScreenStyle.cs" Link="Ae2ScreenStyle.cs" />
     <Compile Include="..\..\src\UnknownInventoryTerminal\Presentation\Localization\TerminalText.cs" Link="TerminalText.cs" />
