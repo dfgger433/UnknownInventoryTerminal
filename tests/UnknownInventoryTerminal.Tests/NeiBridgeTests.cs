@@ -242,23 +242,98 @@ namespace UnknownInventoryTerminal.Tests
         }
 
         [TestMethod]
-        public void ExitingThroughTheLibraryKeepsTheOriginalReturnUntilOrderModeCloses()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void BackOrRestoredLibraryReturnsToTheInventoryWithoutASecondClose(bool produced)
         {
             var window = new NeiWindow();
             var provider = new Provider(window);
             Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
             var order = NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack);
             Assert.IsNotNull(order);
-            window.ChangeProduct(null);
-            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
-            window.ExitLibrary();
+            if (produced)
+            {
+                window.Review(4);
+                window.Confirm();
+                Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+                window.Finish();
+            }
+            window.ShowLibrary();
             Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
+            Assert.IsTrue(window.OrderMode, "Host refresh, not another toggle, should clear NEI's library.");
+        }
+
+        [TestMethod]
+        public void LeavingTheRecipeChooserIgnoresThePreviousAwaitingIdAtLibraryRepaint()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            OrderApi.ChooseRecipe = true;
+            var order = NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack);
+            Assert.IsNotNull(order);
+            Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
+            window.ShowLibrary();
+            Assert.AreEqual(NeiBridge.OrderState.Finished, order.Poll(_log));
+        }
+
+        [TestMethod]
+        public void DirectOrdersOwnTheHostAndOnlyTerminalHostedBackIsForwarded()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window);
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            Assert.IsFalse(NeiBridge.ReadInput(_log).BlocksToggle);
+            window.ShowLibrary();
+            var state = NeiBridge.ReadInput(_log);
+            Assert.IsTrue(state.Order && state.BlocksClick && state.BlocksToggle);
+            Assert.IsTrue(NeiBridge.IsOrderActive(_log));
+            Assert.IsNull(NeiBridge.TryOpenOrder(_log, "item:part", provider.ReturnToBackpack));
+            Assert.IsEmpty(window.Events);
+            provider.IsNativeInventory = true;
+            NeiBridge.BackFromOrder(_log);
+            Assert.IsTrue(window.OrderMode);
+            provider.IsNativeInventory = false;
+            provider.OwnsKeyboard = true;
+            NeiBridge.BackFromOrder(_log);
+            Assert.IsTrue(window.OrderMode);
+            provider.OwnsKeyboard = false;
+            NeiBridge.BackFromOrder(_log);
+            Assert.IsFalse(window.OrderMode);
+            Assert.IsFalse(NeiBridge.IsOrderActive(_log));
+            NeiBridge.BackFromOrder(_log);
+            CollectionAssert.AreEqual(new[] { "back" }, window.Events);
+        }
+
+        [TestMethod]
+        public void PointerCaptureLookupAndProductionDoNotImpersonateAnOrderPage()
+        {
+            var window = new NeiWindow();
+            var provider = new Provider(window) { OwnsPointer = true };
+            Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)provider;
+            Assert.IsTrue(NeiBridge.ReadInput(_log).BlocksClick);
+            Assert.IsFalse(NeiBridge.ReadInput(_log).BlocksToggle);
+            provider.OwnsPointer = false;
+            provider.OwnsKeyboard = true;
+            Assert.IsTrue(NeiBridge.ReadInput(_log).BlocksToggle);
+            provider.OwnsKeyboard = false;
+            window.SelectQuantity("item:part");
+            window.Review(2);
+            window.Confirm();
+            Assert.IsTrue(NeiBridge.ReadInput(_log) is { Order: false, BlocksToggle: true, BlocksClick: true });
+            window.Finish();
+            Assert.IsFalse(NeiBridge.ReadInput(_log).BlocksClick);
+            Assert.IsTrue(NeiBridge.TryLookupRecipe(_log, "item:part"));
+            Assert.IsTrue(NeiBridge.ReadInput(_log) is { Order: false, Modal: true, BlocksClick: true });
+            provider.OverlayActive = false;
+            Assert.IsFalse(NeiBridge.ReadInput(_log).BlocksToggle);
         }
 
         [TestMethod]
         [DataRow("otherProduct")]
         [DataRow("disabled")]
         [DataRow("otherProvider")]
+        [DataRow("removed")]
         [DataRow("otherWindow")]
         [DataRow("otherHost")]
         [DataRow("otherModal")]
@@ -273,10 +348,9 @@ namespace UnknownInventoryTerminal.Tests
             switch (change)
             {
                 case "otherProduct":
-                    window.ChangeProduct(null);
-                    Assert.AreEqual(NeiBridge.OrderState.Waiting, order.Poll(_log));
                     window.ChangeProduct("liquid:part");
                     break;
+                case "removed": Chainloader.PluginInfos.Remove(Guid); break;
                 case "disabled": provider.OverlayActive = false; break;
                 case "otherProvider": Chainloader.PluginInfos[Guid] = (BepInEx.BaseUnityPlugin)new Provider(window); break;
                 case "otherWindow": provider.ReplaceWindow(); break;
@@ -449,6 +523,8 @@ namespace NotEnoughItems
         internal void ReplaceWindow() => _window = new NeiWindow();
         private bool _backpack;
         internal bool OverlayActive { get; set; } = true;
+        internal bool OwnsKeyboard { get; set; }
+        internal bool OwnsPointer { get; set; }
         internal bool DebugRequireCraftingPanel { get; set; }
         internal bool IsNativeInventory { get; set; }
         internal bool ReturnToBackpack()
@@ -484,11 +560,18 @@ namespace NotEnoughItems
         internal bool OrderMode { get; private set; }
         internal bool ModalOpen => OrderMode || LookedUp != null;
         internal void ChangeProduct(string? id) => _orderProduct = id;
-        internal void ExitLibrary()
+        private bool OrderLibraryVisible { get; set; }
+        internal void ShowLibrary()
         {
+            OrderMode = OrderLibraryVisible = true;
+            _orderProduct = null; // NEI keeps _awaitingOrderPattern until DrawPatternLibrary.
+        }
+        internal void Back()
+        {
+            Events.Add("back");
             Assert.IsTrue(OrderMode);
             Assert.IsNull(_orderProduct);
-            OrderMode = false;
+            OrderMode = OrderLibraryVisible = false;
         }
         private int? _reviewedAmount;
         internal void Review(int amount) => _reviewedAmount = amount;

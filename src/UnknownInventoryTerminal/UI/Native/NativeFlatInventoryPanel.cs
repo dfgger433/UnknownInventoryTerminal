@@ -25,7 +25,7 @@ namespace UnknownInventoryTerminal
             internal int PinColumn = -1;
         }
 
-        private sealed class CraftTile : MonoBehaviour, IPointerClickHandler
+        private sealed class CraftTile : MonoBehaviour, IPointerDownHandler, IPointerExitHandler, IPointerClickHandler
         {
             internal NativeFlatInventoryPanel Owner = null!;
             internal Image Icon = null!;
@@ -34,13 +34,25 @@ namespace UnknownInventoryTerminal
             internal string DisplayName = "";
             internal string? RecipeName;
 
+            private bool CanClick(PointerEventData e) => !e.used && !e.dragging && e.eligibleForClick &&
+                e.pointerCurrentRaycast.gameObject == gameObject && Owner._visible && Owner._query == SearchApi.Query &&
+                Owner._craftTiles.TryGetValue(BrowseId, out var current) && current == this && Plugin.CanClickPattern(PlayerCamera.main);
+
+            public void OnPointerDown(PointerEventData e)
+            {
+                Owner._patternPress.Press(this, BrowseId, e.pointerId, (int)e.button,
+                    CanClick(e) && Input.GetMouseButtonDown((int)e.button));
+            }
+
+            public void OnPointerExit(PointerEventData e) => Owner._patternPress.Leave(this);
+
             public void OnPointerClick(PointerEventData e)
             {
-                if (InteractionInProgress() || string.IsNullOrEmpty(BrowseId)) return;
-                if (e.button is PointerEventData.InputButton.Left or PointerEventData.InputButton.Middle)
-                    Plugin.OpenPatternOrder(BrowseId);
-                else if (e.button == PointerEventData.InputButton.Right)
-                    NeiBridge.TryLookupRecipe(Owner._log, BrowseId);
+                if (!Owner._patternPress.Release(this, BrowseId, e.pointerId, (int)e.button,
+                    CanClick(e) && !InteractionInProgress() && Input.GetMouseButtonUp((int)e.button))) return;
+                e.Use();
+                if (e.button == PointerEventData.InputButton.Right) NeiBridge.TryLookupRecipe(Owner._log, BrowseId);
+                else Plugin.OpenPatternOrder(BrowseId);
             }
         }
 
@@ -86,6 +98,8 @@ namespace UnknownInventoryTerminal
         private readonly TerminalPins<Body, Item> _pins = new(Ae2TerminalLayout.Columns);
         private readonly Dictionary<(string Key, TileKind Kind, string? LiquidContents), Tile> _tiles = new();
         private readonly Dictionary<string, CraftTile> _craftTiles = new(StringComparer.OrdinalIgnoreCase);
+        private readonly PatternPress _patternPress = new();
+        internal void CancelPatternPress() => _patternPress.Cancel();
         private bool _recipesUnavailable, _browseAvailable;
         private IReadOnlyList<CraftableEntry> _craftableEntries = Array.Empty<CraftableEntry>();
         private TerminalBrowseMode _browseMode = TerminalBrowseMode.StoredAndCraftable;
@@ -113,6 +127,7 @@ namespace UnknownInventoryTerminal
         internal void ShowFluidTransfer(int maximumMl, Action<int> confirm)
         {
             if (!_root || !_root!.activeInHierarchy) return;
+            CancelPatternPress();
             FluidDialog ??= new FluidTransferDialog(_skin, _root.GetComponent<GraphicRaycaster>());
             Chrome?.ReleaseSearchFocus();
             _itemTooltip?.Hide();
@@ -287,6 +302,7 @@ namespace UnknownInventoryTerminal
         {
             if (_query != SearchApi.Query || _browseMode != mode)
             {
+                CancelPatternPress();
                 _itemTooltip?.Hide();
                 _query = SearchApi.Query;
                 _scrollRow = 0;
@@ -327,6 +343,7 @@ namespace UnknownInventoryTerminal
 
         internal TerminalOrderBackdrop BeginOrderBackdrop()
         {
+            CancelPatternPress();
             Chrome?.ReleaseSearchFocus();
             _itemTooltip?.Hide();
             _controlHint?.Hide();
@@ -344,7 +361,7 @@ namespace UnknownInventoryTerminal
 
         internal void SetVisible(bool visible, bool settingsOpen = false)
         {
-            if (!visible || settingsOpen) FluidDialog?.Reset();
+            if (!visible || settingsOpen) { CancelPatternPress(); FluidDialog?.Reset(); }
             if (visible && settingsOpen)
             {
                 // Suspend the canvas without clearing the current search, group or scroll position.
@@ -840,6 +857,7 @@ namespace UnknownInventoryTerminal
 
         private void MoveToRow(int row)
         {
+            if (_scrollRow != row) CancelPatternPress();
             _scrollRow = row;
             Position(_content!, new Rect(0, -row * Ae2TerminalLayout.Pitch * _layout.Scale,
                 Ae2TerminalLayout.Columns * Ae2TerminalLayout.Pitch * _layout.Scale,

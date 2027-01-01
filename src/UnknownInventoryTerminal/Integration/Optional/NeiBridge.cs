@@ -38,6 +38,35 @@ namespace UnknownInventoryTerminal
             catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); return false; }
         }
 
+        // A direct sidebar order still uses the terminal as its host. Changing IsOpen
+        // would cause NEI to reset its draft on the next DetectSurface.
+        internal readonly struct InputState(bool order, bool modal, bool producing, bool keyboard, bool pointer)
+        {
+            internal bool Order { get; } = order;
+            internal bool Modal { get; } = modal;
+            internal bool BlocksToggle => Order || Modal || producing || Keyboard;
+            internal bool Keyboard { get; } = keyboard;
+            internal bool BlocksClick => Order || Modal || producing || pointer;
+        }
+
+        internal static InputState ReadInput(ManualLogSource log)
+        {
+            try { return Resolve()?.ReadInput() ?? default; }
+            catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); return default; }
+        }
+
+        internal static bool IsOrderActive(ManualLogSource log)
+        {
+            try { return Resolve()?.IsOrderActive() == true; }
+            catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); return false; }
+        }
+
+        internal static void BackFromOrder(ManualLogSource log)
+        {
+            try { Resolve()?.BackFromOrder(); }
+            catch (Exception ex) { Warn(log, (ex.InnerException ?? ex).Message); }
+        }
+
         // Delegates craftable resolution, search filtering, and ordering directly to NEI's OrderPatternQuery.
         internal static IReadOnlyList<CraftableEntry>? TryQueryCraftables(ManualLogSource log, string query, bool descending)
         {
@@ -137,6 +166,8 @@ namespace UnknownInventoryTerminal
             private readonly FieldInfo _windowField, _catalogField, _orderPatternsField;
             private readonly FieldInfo? _descriptionIndexField;
             private readonly MethodInfo _patternsGetter, _modalOpenGetter;
+            private readonly MethodInfo? _orderMode, _overlayActive, _ownsKeyboard, _ownsPointer, _back, _nativeInventory;
+            private readonly FieldInfo? _producing;
             private readonly MethodInfo? _queryPatterns;
             private readonly Lazy<RecipeLookup> _lookup;
             private readonly Lazy<PatternOrders> _orders;
@@ -169,6 +200,13 @@ namespace UnknownInventoryTerminal
                 var openLocal = libraryType.GetMethod("OpenLocal", AnyStatic, null, Type.EmptyTypes, null);
                 if (openLocal?.ReturnType == libraryType) _openLocalLibrary = openLocal;
                 _modalOpenGetter = RequireGetter(windowType, "ModalOpen", typeof(bool));
+                _orderMode = FindGetter(windowType, "OrderMode", typeof(bool));
+                _overlayActive = FindGetter(pluginType, "OverlayActive", typeof(bool));
+                _ownsKeyboard = FindGetter(pluginType, "OwnsKeyboard", typeof(bool));
+                _ownsPointer = FindGetter(pluginType, "OwnsPointer", typeof(bool));
+                _nativeInventory = FindGetter(pluginType, "IsNativeInventory", typeof(bool));
+                _producing = windowType.GetField("_producing", AnyInstance);
+                _back = windowType.GetMethod("Back", AnyInstance, null, Type.EmptyTypes, null);
 
                 // A change to either action must not disable the other action or browsing.
                 _orders = new Lazy<PatternOrders>(() => new PatternOrders(pluginType, windowType));
@@ -215,6 +253,25 @@ namespace UnknownInventoryTerminal
             {
                 var window = _windowField.GetValue(_plugin);
                 return window != null && _modalOpenGetter.Invoke(window, null) is true;
+            }
+
+            internal bool IsOrderActive() => _windowField.GetValue(_plugin) is { } window &&
+                _orderMode?.Invoke(window, null) is true && _overlayActive?.Invoke(_plugin, null) is not false;
+
+            internal InputState ReadInput()
+            {
+                var window = _windowField.GetValue(_plugin);
+                if (window == null || _overlayActive?.Invoke(_plugin, null) is false) return default;
+                return new InputState(_orderMode?.Invoke(window, null) is true, _modalOpenGetter.Invoke(window, null) is true,
+                    _producing?.GetValue(window) is true, _ownsKeyboard?.Invoke(_plugin, null) is true,
+                    _ownsPointer?.Invoke(_plugin, null) is true);
+            }
+
+            internal void BackFromOrder()
+            {
+                // NEI handles pause itself on the backpack, but not on a terminal host.
+                if (ReadInput() is { Order: true, Keyboard: false } && _nativeInventory?.Invoke(_plugin, null) is false)
+                    _back?.Invoke(_windowField.GetValue(_plugin), null);
             }
 
             internal IReadOnlyList<CraftableEntry>? QueryCraftables(string query, bool descending)
@@ -318,13 +375,17 @@ namespace UnknownInventoryTerminal
                 if (!ReferenceEquals(_windowField.GetValue(_plugin), window) || orders.IsInventory.Invoke(_plugin, null) is not true ||
                     orders.OverlayActive.Invoke(_plugin, null) is not true) return OrderState.Abandoned;
 
-                // Back/Escape from quantity goes through the library (no product) before
-                // leaving order mode. Keep the backdrop until exit, but never follow another draft.
+                // Only our draft borrowed the backpack. Back from quantity, cancelling a
+                // recipe choice and some successful jobs all land on NEI's library.
+                // Returning the host lets DetectSurface clear that page without toggling it.
                 if (orders.OrderMode.Invoke(window, null) is true)
                 {
-                    // Interactive orders have no product until the player encodes the recipe.
-                    var product = (orders.Product.GetValue(window) ?? orders.AwaitingPattern?.GetValue(window)) as string;
-                    return product == null || string.Equals(product, browseId, StringComparison.OrdinalIgnoreCase)
+                    var product = orders.Product.GetValue(window) as string;
+                    var awaiting = orders.AwaitingPattern?.GetValue(window) as string;
+                    var library = orders.LibraryVisible?.Invoke(window, null) as bool?;
+                    if (product == null && (library == true || library == null && awaiting == null))
+                        return orders.Producing.GetValue(window) is true ? OrderState.Waiting : OrderState.Finished;
+                    return string.Equals(product ?? awaiting, browseId, StringComparison.OrdinalIgnoreCase)
                         ? OrderState.Waiting : OrderState.Abandoned;
                 }
                 if (_modalOpenGetter.Invoke(window, null) is true) return OrderState.Abandoned;
@@ -344,6 +405,7 @@ namespace UnknownInventoryTerminal
                 internal readonly MethodInfo DetectSurface = RequireMethod(plugin, "DetectSurface", typeof(void), new[] { typeof(bool) });
                 internal readonly MethodInfo AcceptsOrder = RequireGetter(window, "AcceptsMiddleOrder", typeof(bool));
                 internal readonly MethodInfo OrderMode = RequireGetter(window, "OrderMode", typeof(bool));
+                internal readonly MethodInfo? LibraryVisible = FindGetter(window, "OrderLibraryVisible", typeof(bool));
                 internal readonly FieldInfo Product = RequireField(window, "_orderProduct", typeof(string));
                 internal readonly FieldInfo? AwaitingPattern = window.GetField("_awaitingOrderPattern", AnyInstance);
                 internal readonly FieldInfo Producing = RequireField(window, "_producing", typeof(bool));

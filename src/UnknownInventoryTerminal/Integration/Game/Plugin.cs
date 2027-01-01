@@ -33,6 +33,8 @@ namespace UnknownInventoryTerminal
         internal static bool IsVisible => Instance?._window?.Visible == true && !OnOrderBackpack;
         internal static bool BlocksGameplay => Instance?._window?.Visible == true || (Instance != null && Instance._closedFrame == Time.frameCount);
         private int _closedFrame = -1;
+        private int _openedFrame = -1;
+        private TerminalOrderBackdrop? _sidebarOrder;
         private TerminalWindow? _window;
         private Ae2TerminalSkin? _terminalSkin;
         private BackpackTerminalButton? _backpackButton;
@@ -89,10 +91,25 @@ namespace UnknownInventoryTerminal
             }
             var fluidDialog = _nativePanel?.FluidDialog;
             fluidDialog?.AdvanceInputFrame();
+            var nei = _window.Visible ? NeiBridge.ReadInput(Log) : default;
+            if (_window.Visible && !SessionValid()) { Close(); return; }
+            if (nei.Order || _sidebarOrder != null)
+            {
+                if (nei.Order)
+                {
+                    _sidebarOrder ??= _nativePanel!.BeginOrderBackdrop();
+                    if (Input.GetKeyDown(KeyBinds.GetBind("pause"))) NeiBridge.BackFromOrder(Log);
+                }
+                else
+                {
+                    if (!_window.SettingsOpen) _window.ResumeAfterOrder();
+                    _sidebarOrder!.Resume();
+                }
+                return;
+            }
             if (IsVisible)
             {
-                if (!SessionValid()) Close();
-                else if (fluidDialog?.BlocksInput == true)
+                if (fluidDialog?.BlocksInput == true)
                 {
                     if (Input.GetKeyDown(KeyBinds.GetBind("pause"))) fluidDialog.Hide();
                     else fluidDialog.Tick();
@@ -107,34 +124,36 @@ namespace UnknownInventoryTerminal
                     camera.ToggleWoundView();
                 }
             }
-            if (fluidDialog?.BlocksInput != true && SettingsBridge.IsTogglePressed())
+            if (fluidDialog?.BlocksInput != true && !SearchFocused && !nei.BlocksToggle && SettingsBridge.IsTogglePressed())
             {
                 if (IsVisible) TryCloseTerminal();
                 else TryOpenTerminal();
             }
-            _window.Update(fluidDialog?.BlocksInput == true);
+            if (nei.BlocksClick || _sessionCamera && _sessionCamera!.dragItem) _nativePanel?.CancelPatternPress();
+            _window.Update(fluidDialog?.BlocksInput == true || (nei.BlocksClick && !_window.SettingsOpen));
             if (_window.Visible)
             {
                 HoldInput();
                 _shield?.SetVisible(true);
                 if (_window.SettingsOpen && _sessionCamera is { } settingsCamera) CancelDrag(settingsCamera);
                 _nativePanel?.SetVisible(true, _window.SettingsOpen);
-                _nativePanel?.BlockPointerInput(_window.BlocksInventoryInput);
+                _nativePanel?.BlockPointerInput(_window.BlocksInventoryInput || nei.Modal);
             }
         }
 
         private void LateUpdate()
         {
             _nativePanel?.FluidDialog?.EndInputFrame();
-            if (_pendingOrder is { } pending)
+            if (_pendingOrder != null || _sidebarOrder != null)
             {
-                if (!OrderContextValid()) { Close(); return; }
+                if (!(_pendingOrder != null ? OrderContextValid() : SessionValid())) { Close(); return; }
                 HoldInput();
                 _shield?.SetVisible(true);
-                if (pending.Backdrop.Returning)
+                if ((_pendingOrder?.Backdrop ?? _sidebarOrder) is { Returning: true } backdrop)
                 {
-                    pending.Backdrop.Dispose();
+                    backdrop.Dispose();
                     _pendingOrder = null;
+                    _sidebarOrder = null;
                 }
                 return;
             }
@@ -159,6 +178,20 @@ namespace UnknownInventoryTerminal
         }
         private void OnGUI()
         {
+            // NEI's toolbar can switch modes in IMGUI, after both LateUpdates.
+            if (_pendingOrder is { Backdrop.Returning: false } pending)
+            {
+                if (Event.current.type == EventType.Repaint) pending.Backdrop.ShowInventory(!NeiBridge.IsModalOpen(Log));
+                return;
+            }
+            // A sidebar order must keep TerminalApi.IsOpen true: switching NEI's
+            // host here would clear the draft. Only suspend painting and input.
+            if (IsVisible && Event.current.type == EventType.Repaint)
+            {
+                if (NeiBridge.IsOrderActive(Log)) _sidebarOrder ??= _nativePanel!.BeginOrderBackdrop();
+                else _sidebarOrder?.ShowInventory(true);
+            }
+            if (_sidebarOrder != null) return;
             _window?.DrawSettings();
             if (IsVisible && !FluidBlocksInput && !_window!.BlocksInventoryInput && !_window.CloseRequested)
                 _nativePanel?.DrawItemTooltip();
@@ -313,7 +346,8 @@ namespace UnknownInventoryTerminal
             if (PlayerCamera.main && PlayerCamera.main.recipeFilterField && PlayerCamera.main.recipeFilterField.isFocused) return false;
             return !GameInventoryAdapter.ChatFocused;
         }
-        private static bool BackpackButtonVisible(PlayerCamera? camera) => !BlocksGameplay && BackpackAvailable(camera);
+        private static bool BackpackButtonVisible(PlayerCamera? camera) => !BlocksGameplay && BackpackAvailable(camera) &&
+            !NeiBridge.ReadInput(Log).BlocksToggle;
         private static bool BackpackAvailable(PlayerCamera? camera) => Application.isFocused &&
             GameInventoryAdapter.IsLocalCamera(camera) && camera!.body.alive && camera.body.conscious &&
             camera.radialOpen && !camera.dragItem && !camera.currentContainer &&
@@ -342,7 +376,8 @@ namespace UnknownInventoryTerminal
 
         internal bool TryOpenTerminal()
         {
-            if (!isActiveAndEnabled || _closing || _sessionActive || !_inputReady || _window == null || !CanToggle()) return false;
+            if (!isActiveAndEnabled || _closing || _sessionActive || !_inputReady || _window == null || !CanToggle() ||
+                !Application.isFocused || NeiBridge.ReadInput(Log).BlocksToggle) return false;
             var camera = PlayerCamera.main;
             if (!GameInventoryAdapter.IsLocalCamera(camera) || !EventSystem.current ||
                 !camera.body.alive || !camera.body.conscious || camera.dragItem || NativeModalOpen(camera)) return false;
@@ -356,6 +391,7 @@ namespace UnknownInventoryTerminal
             {
                 EventSystem.current.SetSelectedGameObject(null);
                 HoldInput();
+                _openedFrame = Time.frameCount;
                 _window.Open();
                 _shield?.SetVisible(true);
                 _nativePanel?.SetVisible(true);
@@ -397,11 +433,15 @@ namespace UnknownInventoryTerminal
             return true;
         }
 
+        internal static bool CanClickPattern(PlayerCamera camera) => CanInteract(camera) && Application.isFocused &&
+            Instance!._openedFrame != Time.frameCount && Instance._window is { BlocksInventoryInput: false, CloseRequested: false } &&
+            !FluidBlocksInput && !camera.dragItem && GamePatches.PendingDragItem(camera, out _, out _) == null &&
+            !Input.GetKeyDown(KeyBinds.GetBind("pause")) && !SettingsBridge.IsTogglePressed() && !NeiBridge.ReadInput(Log).BlocksClick;
+
         internal static void OpenPatternOrder(string browseId)
         {
             var camera = PlayerCamera.main;
-            if (!CanInteract(camera) || !Application.isFocused || FluidBlocksInput || camera.dragItem ||
-                GamePatches.PendingDragItem(camera, out _, out _) != null) return;
+            if (!CanClickPattern(camera)) return;
             var plugin = Instance!;
             var body = camera.body;
             var order = NeiBridge.TryOpenOrder(Log, browseId, ReturnToBackpack);
@@ -455,6 +495,8 @@ namespace UnknownInventoryTerminal
             var abandoningOrder = _pendingOrder != null;
             try
             {
+                _sidebarOrder?.Dispose();
+                _sidebarOrder = null;
                 _pendingOrder?.Backdrop.Dispose();
                 _pendingOrder = null;
                 try
@@ -514,6 +556,7 @@ namespace UnknownInventoryTerminal
             UpdateDragActions(camera);
         }
         internal static bool CanInteract(PlayerCamera camera) => IsVisible && Instance!._pendingOrder == null &&
+            !Instance._closing && Instance._sidebarOrder == null &&
             Instance.SessionValid() && camera == Instance._sessionCamera;
         internal static List<RaycastResult> FilterHits(List<RaycastResult> hits)
         {

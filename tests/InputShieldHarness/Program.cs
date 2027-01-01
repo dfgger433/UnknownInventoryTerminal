@@ -18,7 +18,7 @@ internal static class Program
             ("Only the fullscreen blocker accepts shield interaction; native menus stay active but hidden", NativeMenusAreHidden),
             ("Close restores borrowed menu state and releases added CanvasGroups", CloseRestoresMenus),
             ("Close and reopen in one frame reuse added components safely", SameFrameReopen),
-            ("NEI cancel and production keep the canvas and menu shield through the return frame", OrderBackdropContinuity),
+            ("Only one terminal paints; production and return keep the original menu shield", OrderBackdropContinuity),
             ("Abandoning an NEI order preserves the previous pointer state", OrderBackdropTeardown),
             ("Destroyed shield and scene roots can be replaced without leaking menu leases", DestroyedRootsAndSceneChange),
             ("Close restores the drag cursor without hiding or replacing it", ClosePreservesDragVisual),
@@ -157,26 +157,29 @@ internal static class Program
         foreach (var productionFrames in new[] { 0, 3 })
         {
             var backdrop = new TerminalOrderBackdrop(pointer);
+            Repaint(visible: false);
             for (var frame = 0; frame <= productionFrames; frame++)
             {
                 Check(!backdrop.Returning && !pointer.enabled, "NEI must own quantity, review and production input");
-                Repaint(); // Also covers a cancel after LateUpdate, before the next poll.
+                backdrop.ShowInventory(frame > 0);
+                Repaint(visible: frame > 0);
             }
             backdrop.Resume();
             Check(backdrop.Returning && !pointer.enabled, "publish the host without replaying the dismissal click");
+            Repaint(visible: true);
             backdrop.Dispose();
             Check(pointer.enabled, "restore raw input after EventSystem.Update");
-            Repaint();
+            Repaint(visible: true);
         }
         shield.Dispose();
         Object.EndFrame();
         Check(!originalGroup, "only the final close should discard the menu lease");
 
-        void Repaint()
+        void Repaint(bool visible)
         {
             shield.SetVisible(true);
             Object.EndFrame();
-            Check(terminal.activeInHierarchy && terminal.GetComponent<Canvas>().enabled, "missing terminal frame");
+            Check(terminal.activeInHierarchy && terminal.GetComponent<Canvas>().enabled == visible, "wrong terminal painted");
             Check(radial.activeInHierarchy && IsHidden(radial) && ReferenceEquals(originalGroup, radial.GetComponent<CanvasGroup>()),
                 "the original backpack must remain active for NEI but hidden from the player");
         }
@@ -184,14 +187,21 @@ internal static class Program
 
     private static void OrderBackdropTeardown()
     {
-        var terminal = new GameObject("Terminal", typeof(GraphicRaycaster));
+        var terminal = new GameObject("Terminal", typeof(Canvas), typeof(GraphicRaycaster));
         var pointer = terminal.GetComponent<GraphicRaycaster>();
+        var canvas = terminal.GetComponent<Canvas>();
+        foreach (var visible in new[] { true, false })
         foreach (var initial in new[] { true, false })
         {
+            canvas.enabled = visible;
             pointer.enabled = initial;
-            using (new TerminalOrderBackdrop(pointer)) Check(!pointer.enabled, "inventory still accepts clicks");
-            Check(pointer.enabled == initial, "teardown changed the original input state");
+            using (new TerminalOrderBackdrop(pointer)) Check(!pointer.enabled && !canvas.enabled, "inventory still active");
+            Check(pointer.enabled == initial && canvas.enabled == visible, "teardown changed the original canvas state");
         }
+        var pending = new TerminalOrderBackdrop(pointer);
+        Object.Destroy(terminal);
+        Object.EndFrame();
+        pending.Dispose();
     }
 
     private static void DestroyedRootsAndSceneChange()
