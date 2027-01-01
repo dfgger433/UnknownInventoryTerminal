@@ -29,8 +29,10 @@
   <Target Name="GeneratePluginVersion" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <PluginVersionSource>$(IntermediateOutputPath)PluginVersion.g.cs</PluginVersionSource>
+      <BepInExVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value)</BepInExVersion>
     </PropertyGroup>
-    <WriteLinesToFile File="$(PluginVersionSource)" Lines="namespace UnknownInventoryTerminal { internal static class BuildVersion { internal const string Value = &quot;$(Version)&quot;%3B } }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Error Condition="'$(BepInExVersion)' == ''" Text="Invalid Version '$(Version)'. Expected x.y.z or x.y.z-dev[.N]." />
+    <WriteLinesToFile File="$(PluginVersionSource)" Lines="namespace UnknownInventoryTerminal { internal static class BuildVersion { internal const string Value = &quot;$(Version)&quot;%3B internal const string BepInExValue = &quot;$(BepInExVersion)&quot;%3B } }" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <Compile Include="$(PluginVersionSource)" />
       <FileWrites Include="$(PluginVersionSource)" />

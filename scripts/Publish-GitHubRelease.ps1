@@ -2,16 +2,24 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Resolves release targets, validates built release artifacts, and publishes public GitHub Releases.
+Resolves release targets, validates built release artifacts, and publishes GitHub Pre-releases or explicit Latest Releases.
 
 .DESCRIPTION
-Reads the canonical version from src/Directory.Build.props and release notes from
-docs/CHANGELOG.md, verifies dist/UnknownInventoryTerminal-<Version>.zip, and creates
-or updates a public (draft=false, prerelease=false) GitHub Release via the GitHub
-REST API without requiring external CLI wrappers.
+Reads the canonical version (x.y.z or x.y.z-dev[.N]) from src/Directory.Build.props and
+release notes from docs/CHANGELOG.md, verifies dist/UnknownInventoryTerminal-<Version>.zip,
+and creates or updates a GitHub Release via the GitHub REST API without external CLI wrappers.
+
+Release channels:
+- Development pre-release (x.y.z-dev or x.y.z-dev.N): auto-publishes on master version bumps,
+  dev tag pushes, and workflow_dispatch as a public Pre-release (draft=false, prerelease=true,
+  make_latest=false).
+- Formal Latest release (x.y.z, no -dev suffix): never auto-publishes on master branch pushes;
+  requires an explicit v<x.y.z> tag push or workflow_dispatch with publish_stable=true
+  (-AllowStable) after operator approval (draft=false, prerelease=false, make_latest=true
+  unless a higher stable release already exists).
 
 Modes:
-- Default: validates metadata and archive, then creates or updates the public GitHub Release.
+- Default: validates metadata and archive, then creates or updates the GitHub Release.
 - -PrepareOnly: validates metadata and archive offline and outputs the release payload JSON.
 - -ResolveTarget: inspects Git refs/commits for GitHub Actions triggers and outputs target JSON.
 - -ResolveGameRoot: locates a Casualties Unknown directory containing required build references.
@@ -31,6 +39,7 @@ param(
     [string]$GitRef = $env:GITHUB_REF,
     [string]$BeforeSha = $env:GITHUB_EVENT_BEFORE,
     [string]$InputTag = '',
+    [switch]$AllowStable,
     [switch]$ResolveGameRoot,
     [string]$GameRoot = ''
 )
@@ -38,6 +47,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $modName = 'UnknownInventoryTerminal'
 $releaseTitlePrefix = 'Unknown Inventory Terminal'
+$script:VersionRegex = '^(?<core>\d+\.\d+\.\d+)(?:-(?<pre>dev(?:\.[1-9]\d*)?))?$'
 $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).ProviderPath
 $ApiBaseUrl = $ApiBaseUrl.TrimEnd('/')
 
@@ -113,7 +123,18 @@ function Resolve-CasualtiesUnknownGameRoot {
     throw 'Could not locate a Casualties Unknown installation with Assembly-CSharp.dll and BepInEx/plugins/CUCoreLib.dll. Set the UIT_GAME_ROOT repository variable or runner environment variable.'
 }
 
-function Parse-ThreePartVersion([string]$xmlText, [string]$sourceLabel) {
+function Test-PreReleaseVersion([string]$version) {
+    return ($version -cmatch '-dev(?:\.[1-9]\d*)?$')
+}
+
+function Get-CoreSemVer([string]$version) {
+    if ($version -cnotmatch $script:VersionRegex) {
+        throw "Invalid semantic version '$version'. Expected x.y.z or x.y.z-dev[.N]."
+    }
+    return [version]$Matches['core']
+}
+
+function Parse-ReleaseVersion([string]$xmlText, [string]$sourceLabel) {
     try {
         [xml]$props = $xmlText
     } catch {
@@ -121,8 +142,8 @@ function Parse-ThreePartVersion([string]$xmlText, [string]$sourceLabel) {
     }
     $node = $props.SelectSingleNode('/Project/PropertyGroup/Version')
     $version = if ($null -ne $node) { ([string]$node.InnerText).Trim() } else { '' }
-    if ($version -notmatch '^\d+\.\d+\.\d+$') {
-        throw "Invalid <Version> '$version' in $sourceLabel. Expected MAJOR.MINOR.PATCH."
+    if ($version -cnotmatch $script:VersionRegex) {
+        throw "Invalid <Version> '$version' in $sourceLabel. Expected x.y.z or x.y.z-dev[.N]."
     }
     return $version
 }
@@ -132,7 +153,7 @@ function Get-ProjectVersion {
     if (-not (Test-Path -LiteralPath $propsPath -PathType Leaf)) {
         throw "Version source not found: $propsPath"
     }
-    $version = Parse-ThreePartVersion (Get-Content -LiteralPath $propsPath -Raw) $propsPath
+    $version = Parse-ReleaseVersion (Get-Content -LiteralPath $propsPath -Raw) $propsPath
     if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion) -and $version -cne $ExpectedVersion.Trim()) {
         throw "Project version '$version' in $propsPath does not match expected version '$($ExpectedVersion.Trim())'."
     }
@@ -145,7 +166,7 @@ function Get-GitCommitVersion([string]$commitish) {
         throw "Could not read src/Directory.Build.props from Git commit '$commitish'."
     }
     $xmlText = ($blob | ForEach-Object { [string]$_ }) -join "`n"
-    return Parse-ThreePartVersion $xmlText "${commitish}:src/Directory.Build.props"
+    return Parse-ReleaseVersion $xmlText "${commitish}:src/Directory.Build.props"
 }
 
 function Get-GitTagCommit([string]$tagName) {
@@ -154,6 +175,19 @@ function Get-GitTagCommit([string]$tagName) {
         return $null
     }
     return ($resolved | Select-Object -First 1).Trim().ToLowerInvariant()
+}
+
+function New-TargetResolution([bool]$shouldPublish, [string]$version, [string]$tag, [string]$targetSha, [string]$reason) {
+    $isPreRelease = Test-PreReleaseVersion $version
+    return [ordered]@{
+        should_publish = $shouldPublish
+        version        = $version
+        tag            = $tag
+        target_sha     = $targetSha
+        prerelease     = $isPreRelease
+        channel        = $(if ($isPreRelease) { 'prerelease' } else { 'stable' })
+        reason         = $reason
+    }
 }
 
 function Resolve-ReleaseTargetInfo {
@@ -167,10 +201,15 @@ function Resolve-ReleaseTargetInfo {
     $headSha = ($headOut | Select-Object -First 1).Trim().ToLowerInvariant()
 
     if ($EventName -eq 'workflow_dispatch') {
+        $version = ''
+        $tag = ''
+        $targetSha = ''
+        $reason = ''
+
         if (-not [string]::IsNullOrWhiteSpace($InputTag)) {
             $trimmedInput = $InputTag.Trim()
-            if ($trimmedInput -notmatch '^v?(?<ver>\d+\.\d+\.\d+)$') {
-                throw "Invalid tag input '$InputTag'. Expected vMAJOR.MINOR.PATCH (for example v0.7.1)."
+            if ($trimmedInput -cnotmatch '^v?(?<ver>\d+\.\d+\.\d+(?:-dev(?:\.[1-9]\d*)?)?)$') {
+                throw "Invalid tag input '$InputTag'. Expected vx.y.z or vx.y.z-dev[.N] (for example v1.0.1-dev or v1.0.1)."
             }
             $version = $Matches['ver']
             $tag = "v$version"
@@ -180,53 +219,43 @@ function Resolve-ReleaseTargetInfo {
                 if ($tagVersion -cne $version) {
                     throw "Tag $tag points to $tagCommit, whose src/Directory.Build.props version is $tagVersion."
                 }
-                return [ordered]@{
-                    should_publish = $true
-                    version        = $version
-                    tag            = $tag
-                    target_sha     = $tagCommit
-                    reason         = "workflow_dispatch for existing tag $tag"
+                $targetSha = $tagCommit
+                $reason = "workflow_dispatch for existing tag $tag"
+            } else {
+                $headVersion = Get-GitCommitVersion $headSha
+                if ($headVersion -cne $version) {
+                    throw "Tag $tag does not exist in Git, and HEAD ($headSha) has version $headVersion rather than $version."
                 }
+                $targetSha = $headSha
+                $reason = "workflow_dispatch for HEAD version $version"
             }
-
-            $headVersion = Get-GitCommitVersion $headSha
-            if ($headVersion -cne $version) {
-                throw "Tag $tag does not exist in Git, and HEAD ($headSha) has version $headVersion rather than $version."
-            }
-            return [ordered]@{
-                should_publish = $true
-                version        = $version
-                tag            = $tag
-                target_sha     = $headSha
-                reason         = "workflow_dispatch for HEAD version $version"
-            }
-        }
-
-        $version = Get-GitCommitVersion $headSha
-        $tag = "v$version"
-        $tagCommit = Get-GitTagCommit $tag
-        if ($null -ne $tagCommit) {
-            $tagVersion = Get-GitCommitVersion $tagCommit
-            if ($tagVersion -cne $version) {
-                throw "Tag $tag points to $tagCommit, whose src/Directory.Build.props version is $tagVersion."
-            }
-            $targetSha = $tagCommit
         } else {
-            $targetSha = $headSha
+            $version = Get-GitCommitVersion $headSha
+            $tag = "v$version"
+            $tagCommit = Get-GitTagCommit $tag
+            if ($null -ne $tagCommit) {
+                $tagVersion = Get-GitCommitVersion $tagCommit
+                if ($tagVersion -cne $version) {
+                    throw "Tag $tag points to $tagCommit, whose src/Directory.Build.props version is $tagVersion."
+                }
+                $targetSha = $tagCommit
+            } else {
+                $targetSha = $headSha
+            }
+            $reason = "workflow_dispatch default target $tag"
         }
-        return [ordered]@{
-            should_publish = $true
-            version        = $version
-            tag            = $tag
-            target_sha     = $targetSha
-            reason         = "workflow_dispatch default target $tag"
+
+        if (-not (Test-PreReleaseVersion $version) -and -not $AllowStable) {
+            throw "Stable Latest release '$version' requires publish_stable=true (or -AllowStable). Only -dev prereleases publish without explicit stable confirmation."
         }
+
+        return New-TargetResolution $true $version $tag $targetSha $reason
     }
 
     if ($GitRef -match '^refs/tags/(?<tag>.+)$') {
         $pushedTag = $Matches['tag']
-        if ($pushedTag -notmatch '^v(?<ver>\d+\.\d+\.\d+)$') {
-            throw "Invalid release tag '$pushedTag'. Expected vMAJOR.MINOR.PATCH."
+        if ($pushedTag -cnotmatch '^v(?<ver>\d+\.\d+\.\d+(?:-dev(?:\.[1-9]\d*)?)?)$') {
+            throw "Invalid release tag '$pushedTag'. Expected vx.y.z or vx.y.z-dev[.N]."
         }
         $version = $Matches['ver']
         $tagCommit = Get-GitTagCommit $pushedTag
@@ -235,13 +264,7 @@ function Resolve-ReleaseTargetInfo {
         if ($commitVersion -cne $version) {
             throw "Tag $pushedTag points to commit $targetSha whose src/Directory.Build.props version is $commitVersion."
         }
-        return [ordered]@{
-            should_publish = $true
-            version        = $version
-            tag            = $pushedTag
-            target_sha     = $targetSha
-            reason         = "tag push $pushedTag"
-        }
+        return New-TargetResolution $true $version $pushedTag $targetSha "tag push $pushedTag"
     }
 
     $headVersion = Get-GitCommitVersion $headSha
@@ -258,13 +281,11 @@ function Resolve-ReleaseTargetInfo {
     }
 
     if ($beforeVersion -ceq $headVersion) {
-        return [ordered]@{
-            should_publish = $false
-            version        = $headVersion
-            tag            = "v$headVersion"
-            target_sha     = $headSha
-            reason         = "src/Directory.Build.props version unchanged ($headVersion)"
-        }
+        return New-TargetResolution $false $headVersion "v$headVersion" $headSha "src/Directory.Build.props version unchanged ($headVersion)"
+    }
+
+    if (-not (Test-PreReleaseVersion $headVersion)) {
+        return New-TargetResolution $false $headVersion "v$headVersion" $headSha "stable version ($headVersion) does not auto-publish on branch push; push tag v$headVersion or run workflow_dispatch with publish_stable=true after explicit release approval"
     }
 
     $tag = "v$headVersion"
@@ -284,13 +305,7 @@ function Resolve-ReleaseTargetInfo {
     }
 
     $transition = if ([string]::IsNullOrWhiteSpace($beforeVersion)) { "initial -> $headVersion" } else { "$beforeVersion -> $headVersion" }
-    return [ordered]@{
-        should_publish = $true
-        version        = $headVersion
-        tag            = $tag
-        target_sha     = $targetSha
-        reason         = "version updated ($transition)"
-    }
+    return New-TargetResolution $true $headVersion $tag $targetSha "prerelease version updated ($transition)"
 }
 
 function Get-ReleaseNotes([string]$version) {
@@ -408,7 +423,9 @@ if ($ResolveTarget) {
             "should_publish=$($targetInfo.should_publish.ToString().ToLowerInvariant())",
             "version=$($targetInfo.version)",
             "tag=$($targetInfo.tag)",
-            "target_sha=$($targetInfo.target_sha)"
+            "target_sha=$($targetInfo.target_sha)",
+            "prerelease=$($targetInfo.prerelease.ToString().ToLowerInvariant())",
+            "channel=$($targetInfo.channel)"
         )
         Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value ($lines -join "`n") -Encoding utf8NoBOM
     }
@@ -417,6 +434,8 @@ if ($ResolveTarget) {
 }
 
 $version = Get-ProjectVersion
+$isPreRelease = Test-PreReleaseVersion $version
+$channel = if ($isPreRelease) { 'prerelease' } else { 'stable' }
 $tag = "v$version"
 $title = "$releaseTitlePrefix v$version"
 $notes = Get-ReleaseNotes $version
@@ -436,25 +455,31 @@ try {
     Set-Content -LiteralPath $notesPath -Value $notes -Encoding utf8NoBOM -NoNewline
 
     $summary = [ordered]@{
-        version    = $version
-        tag        = $tag
-        title      = $title
-        notes      = $notes
-        notesFile  = $notesPath
-        asset      = $archiveInfo.Path
-        assetName  = $archiveInfo.Name
-        assetSize  = $archiveInfo.Size
-        sha256     = $archiveInfo.Sha256
-        target     = $Target
-        repository = $Repository
-        draft      = $false
-        prerelease = $false
-        public     = $true
+        version     = $version
+        tag         = $tag
+        title       = $title
+        notes       = $notes
+        notesFile   = $notesPath
+        asset       = $archiveInfo.Path
+        assetName   = $archiveInfo.Name
+        assetSize   = $archiveInfo.Size
+        sha256      = $archiveInfo.Sha256
+        target      = $Target
+        repository  = $Repository
+        draft       = $false
+        prerelease  = $isPreRelease
+        make_latest = $(if ($isPreRelease) { 'false' } else { 'true' })
+        channel     = $channel
+        public      = $true
     }
 
     if ($PrepareOnly) {
         Write-Output ($summary | ConvertTo-Json -Depth 6)
         return
+    }
+
+    if (-not $isPreRelease -and -not $AllowStable) {
+        throw "Refusing to publish stable Latest release '$version' without -AllowStable. Automated releases must use a -dev prerelease version; formal Latest releases require explicit user approval."
     }
 
     $token = if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) { $env:GITHUB_TOKEN } else { $env:GH_TOKEN }
@@ -487,16 +512,20 @@ try {
         $existing = $recentReleases | Where-Object { $_.tag_name -ceq $tag } | Select-Object -First 1
     }
 
-    $makeLatest = 'true'
-    $currentSemVer = [version]$version
-    foreach ($item in $recentReleases) {
-        if ($null -eq $item -or [bool]$item.draft -or [bool]$item.prerelease -or $item.tag_name -ceq $tag) {
-            continue
-        }
-        if ([string]$item.tag_name -match '^v?(?<other>\d+\.\d+\.\d+)$') {
-            if ([version]$Matches['other'] -gt $currentSemVer) {
-                $makeLatest = 'false'
-                break
+    if ($isPreRelease) {
+        $makeLatest = 'false'
+    } else {
+        $makeLatest = 'true'
+        $currentCoreSemVer = Get-CoreSemVer $version
+        foreach ($item in $recentReleases) {
+            if ($null -eq $item -or [bool]$item.draft -or [bool]$item.prerelease -or $item.tag_name -ceq $tag) {
+                continue
+            }
+            if ([string]$item.tag_name -cmatch '^v?(?<other>\d+\.\d+\.\d+)$') {
+                if ([version]$Matches['other'] -gt $currentCoreSemVer) {
+                    $makeLatest = 'false'
+                    break
+                }
             }
         }
     }
@@ -508,7 +537,7 @@ try {
             name             = $title
             body             = $notes
             draft            = $false
-            prerelease       = $false
+            prerelease       = $isPreRelease
             make_latest      = $makeLatest
         }
         $release = Invoke-GitHubJson 'Post' "$ApiBaseUrl/repos/$Repository/releases" $headers $createPayload
@@ -522,7 +551,7 @@ try {
         $updatePayload.name = $title
         $updatePayload.body = $notes
         $updatePayload.draft = $false
-        $updatePayload.prerelease = $false
+        $updatePayload.prerelease = $isPreRelease
         $updatePayload.make_latest = $makeLatest
 
         $release = Invoke-GitHubJson 'Patch' "$ApiBaseUrl/repos/$Repository/releases/$($existing.id)" $headers $updatePayload
@@ -550,8 +579,9 @@ try {
     Invoke-RestMethod -Method Post -Uri $uploadUri -Headers $headers -ContentType 'application/zip' -InFile $archiveInfo.Path | Out-Null
 
     $published = Invoke-GitHubJson 'Get' "$ApiBaseUrl/repos/$Repository/releases/$releaseId" $headers
-    if ($published.tag_name -cne $tag -or $published.name -cne $title -or [bool]$published.draft -or [bool]$published.prerelease) {
-        throw "GitHub Release $tag was not saved as a public, non-prerelease release with title '$title'."
+    if ($published.tag_name -cne $tag -or $published.name -cne $title -or [bool]$published.draft -or ([bool]$published.prerelease -ne $isPreRelease)) {
+        $expectedKind = if ($isPreRelease) { 'public pre-release' } else { 'public stable release' }
+        throw "GitHub Release $tag was not saved as a $expectedKind with title '$title'."
     }
     $publishedBody = ([string]$published.body).Replace("`r`n", "`n").TrimEnd()
     if ($publishedBody -cne $notes.TrimEnd()) {
@@ -568,7 +598,8 @@ try {
         throw "Uploaded asset '$($archiveInfo.Name)' is in unexpected state '$($uploadedAsset.state)'."
     }
 
-    Write-Output "$action public GitHub Release: $title ($tag)"
+    $releaseLabel = if ($isPreRelease) { 'GitHub Pre-release' } else { 'public GitHub Latest Release' }
+    Write-Output "$action ${releaseLabel}: $title ($tag)"
     Write-Output "URL: $($published.html_url)"
     Write-Output "Asset: $($archiveInfo.Name) ($($archiveInfo.Size) bytes, sha256=$($archiveInfo.Sha256))"
 } finally {

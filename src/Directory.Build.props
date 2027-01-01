@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <!-- Update the semantic version for each delivered release, not for test builds. -->
-    <Version>0.8.0</Version>
+    <!-- Canonical x.y.z or x.y.z-dev[.N] version; bump -dev for automatic pre-releases and x.y.z only for explicit Latest releases. -->
+    <Version>1.0.0</Version>
   </PropertyGroup>
 </Project>

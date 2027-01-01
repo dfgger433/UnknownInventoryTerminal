@@ -16,7 +16,7 @@ using UnknownInventoryTerminal.Core;
 namespace UnknownInventoryTerminal
 {
     /// <summary>Client-only inventory terminal plugin entry point.</summary>
-    [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+    [BepInPlugin(PluginGuid, PluginName, BuildVersion.BepInExValue)]
     [BepInDependency("net.cucorelib", BepInDependency.DependencyFlags.HardDependency)]
     [BepInDependency("JustUnknownCharacters", BepInDependency.DependencyFlags.SoftDependency)]
     public sealed class Plugin : BaseUnityPlugin
