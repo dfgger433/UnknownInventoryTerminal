@@ -2,6 +2,28 @@
 
 namespace UnknownInventoryTerminal
 {
+    // A click may open the instance list. Once a drag starts, returning to the cell cannot open it.
+    internal struct GroupPress
+    {
+        private object? _entry;
+
+        internal void Press(object? entry) => _entry = entry;
+        internal void Cancel() => _entry = null;
+        internal void Move(float travelSquared)
+        {
+            if (travelSquared >= 100f) Cancel();
+        }
+
+        internal bool Release(object? entry, float travelSquared)
+        {
+            bool click = _entry != null && ReferenceEquals(_entry, entry) && travelSquared < 100f;
+            Cancel();
+            return click;
+        }
+
+        internal static bool RelayToItem(bool grouped, bool dragging) => !grouped || !dragging;
+    }
+
     internal enum TerminalDragStep { Wait, Cancel, Drain, StopDrain, Use }
     internal enum TerminalDragStart { None, Arm, Confirm, Cancel }
     internal enum TerminalDragAfterAction { End, KeepArmed, ResumeDrag }

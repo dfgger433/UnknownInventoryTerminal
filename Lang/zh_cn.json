@@ -57,7 +57,7 @@
   "inventory.drag.unpin": "解锁物品",
   "inventory.drag.unpin.description": "将已锁定的物品拖到这里并松开，移出固定栏。",
   "inventory.pinned.pages": "固定栏 {0}/{1} 页\n点击翻页或在固定栏上滚动；拖动固定物品可调整顺序。",
-  "inventory.tooltip.group": "共 {0} 件 · 显示其中一件。点击可逐件查看。",
+  "inventory.tooltip.group": "共 {0} 件 · 直接拖出一件，单击逐件查看。",
   "inventory.backTooltip": "返回分组",
   "inventory.backTooltip.description": "显示所有匹配的物品分组。",
   "fluidTransfer.title": "转移液体",

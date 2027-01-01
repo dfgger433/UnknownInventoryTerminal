@@ -1346,6 +1346,7 @@ namespace UnknownInventoryTerminal
             var camera = PlayerCamera.main;
             if (!IsLocalCamera(camera)) return Array.Empty<InventoryEntry>();
             var result = new StorageProjection.Capture(previous);
+            var states = new ItemStateSnapshot();
             Container? last = null;
             string parentKey = "", parentName = "";
             foreach (var (item, container) in EnumerateItems(camera.body))
@@ -1362,8 +1363,9 @@ namespace UnknownInventoryTerminal
                 }
                 var sprite = item.GetComponent<SpriteRenderer>();
                 var key = result.Current is { } old && ReferenceEquals(item, old.NativeItem) ? old.InstanceKey : Key(item);
+                var contents = LiquidContentsSnapshot.CaptureKey(item);
                 result.Add(key, item.id, item.fullName, parentKey, parentName, item,
-                    sprite ? sprite.sprite : null, LiquidContentsSnapshot.CaptureKey(item));
+                    sprite ? sprite.sprite : null, contents, states.Capture(item, contents, result.Current?.ItemStateKey));
             }
             return result.Finish();
         }
@@ -1397,7 +1399,7 @@ namespace UnknownInventoryTerminal
                 item => item.container ? item.container : null);
         }
 
-        private static IEnumerable<Item> DirectItems(Container container)
+        internal static IEnumerable<Item> DirectItems(Container container)
         {
             if (!container) yield break;
             foreach (Transform child in container.transform)

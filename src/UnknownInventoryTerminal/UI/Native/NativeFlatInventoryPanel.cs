@@ -57,19 +57,21 @@ namespace UnknownInventoryTerminal
             }
         }
 
-        private sealed class TilePointer : MonoBehaviour, IPointerDownHandler, IPointerClickHandler
+        private sealed class TilePointer : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IPointerExitHandler, IDragHandler
         {
             internal NativeFlatInventoryPanel Owner = null!;
-            internal (string Type, string? LiquidContents)? Group;
+            internal InventoryEntry? Group;
             internal int Count;
             internal InvButton? ItemButton;
-            private (string Type, string? LiquidContents)? _pressed;
-            public void OnPointerDown(PointerEventData e) => _pressed = Group;
-            private void OnDisable() => _pressed = null;
+            private GroupPress _press;
+            public void OnPointerDown(PointerEventData e) => _press.Press(e.button == PointerEventData.InputButton.Left ? Group : null);
+            public void OnPointerExit(PointerEventData e) => _press.Cancel();
+            public void OnDrag(PointerEventData e) => _press.Move((e.position - e.pressPosition).sqrMagnitude);
+            private void OnDisable() => _press.Cancel();
             public void OnPointerClick(PointerEventData e)
             {
-                if (Group.HasValue && _pressed == Group && e.button == PointerEventData.InputButton.Left) Owner.ChangeSelection(Group);
-                _pressed = null;
+                if (_press.Release(Group, (e.position - e.pressPosition).sqrMagnitude) && Group != null &&
+                    !e.used && e.button == PointerEventData.InputButton.Left) Owner.ChangeSelection(Group.GroupKey);
             }
         }
 
@@ -151,7 +153,7 @@ namespace UnknownInventoryTerminal
         private Ae2Image _actionBarArt = Ae2Image.VerticalButtonsBg;
         private TerminalDragAction _dragActionLayout;
         private IReadOnlyList<InventoryRow> _rows = Array.Empty<InventoryRow>();
-        private (string Type, string? LiquidContents)? _selectionKey;
+        private (string Type, string? LiquidContents, string? State)? _selectionKey;
         private Rect _bounds, _windowBounds, _scrollTrackBounds;
         private Ae2TerminalLayout _layout = new Ae2TerminalLayout(1280, 720);
         private Rect BoardBounds => new Rect(_windowBounds.x + _layout.BoardLeft, _windowBounds.y,
@@ -178,7 +180,9 @@ namespace UnknownInventoryTerminal
         internal void ResolveItemHit(ref RaycastResult hit)
         {
             var tile = hit.gameObject.GetComponent<TilePointer>();
-            if (tile && tile.Group.HasValue) return;
+            // A stack is a native pickup source, but never an implicit drop target. On a
+            // stationary release the cell's click handler alone opens the instance list.
+            if (tile && !GroupPress.RelayToItem(tile.Group != null, PlayerCamera.main && PlayerCamera.main.dragItem)) return;
             var button = tile ? tile.ItemButton : hit.gameObject.GetComponent<LoadoutCell>()?.Button;
             TerminalHitSurface.Relay(ref hit, button);
         }
@@ -910,10 +914,7 @@ namespace UnknownInventoryTerminal
             MoveToRow(row);
         }
 
-        private static (string Type, string? LiquidContents) RowKey(InventoryRow row) =>
-            (row.First.TypeId, row.First.LiquidContentsKey);
-
-        private void ChangeSelection((string Type, string? LiquidContents)? key)
+        private void ChangeSelection((string Type, string? LiquidContents, string? State)? key)
         {
             _selectionKey = key;
             _scrollRow = 0;
@@ -958,7 +959,7 @@ namespace UnknownInventoryTerminal
                 _prefabWarning = true;
             }
             if (!showStorage || !_prefab) rows = Array.Empty<InventoryRow>();
-            var selection = _selectionKey.HasValue ? rows.FirstOrDefault(row => RowKey(row) == _selectionKey.Value) : null;
+            var selection = _selectionKey.HasValue ? rows.FirstOrDefault(row => row.First.GroupKey == _selectionKey.Value) : null;
             if (selection == null) _selectionKey = null;
             var ruleRows = showStorage && selection == null && _sortMode == TerminalSortMode.Rules
                 ? InventoryRuleSorterBridge.TrySort(_log, rows, _descending) : null;
@@ -1011,8 +1012,7 @@ namespace UnknownInventoryTerminal
                 if (changed) tile.Button.UpdateRefs();
                 if (!tile.Root.activeSelf) tile.Root.SetActive(true);
                 if (created || changed || _dirty) tile.Button.UpdateGraphic();
-                tile.Pointer.Group = row is { Count: > 1 } ? RowKey(row) : null;
-                // Group clicks stay on the fixed cell; singletons relay actions to the native InvButton.
+                tile.Pointer.Group = row is { Count: > 1 } ? row.First : null;
                 int count = row?.Count ?? 1;
                 if (tile.Pointer.Count != count)
                 {

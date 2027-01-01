@@ -52,15 +52,15 @@ namespace UnknownInventoryTerminal
             internal InventoryEntry? Current => _index < previous.Count ? previous[_index] : null;
 
             internal void Add(string key, string type, string name, string parent, string parentName,
-                object item, object? icon, string? contents)
+                object item, object? icon, string? contents, string? state = null)
             {
                 var old = Current;
                 if (old != null && ReferenceEquals(item, old.NativeItem) && ReferenceEquals(icon, old.Icon) &&
                     key == old.InstanceKey && type == old.TypeId && name == old.DisplayName && parent == old.ContainerKey &&
-                    parentName == old.ContainerName && contents == old.LiquidContentsKey)
+                    parentName == old.ContainerName && contents == old.LiquidContentsKey && state == old.ItemStateKey)
                     _changed?.Add(old);
                 else
-                    CopyPrefix().Add(new InventoryEntry(key, type, name, parent, parentName, item, icon, contents));
+                    CopyPrefix().Add(new InventoryEntry(key, type, name, parent, parentName, item, icon, contents, state));
                 _index++;
             }
 

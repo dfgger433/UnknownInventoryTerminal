@@ -5,7 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 
 // Minimal stand-ins for live items, inventory actions, tooltips and global liquid definitions.
-internal sealed class Item
+internal sealed partial class Item
 {
     internal ItemInfo Stats { get; init; } = new();
     internal string fullName { get; init; } = "Item";
@@ -37,14 +37,14 @@ internal class BatteryInfo : ItemInfo
     internal float maxCharge { get; init; }
 }
 
-internal sealed class BatteryItem
+internal sealed partial class BatteryItem : MonoBehaviour
 {
     internal bool hasBattery { get; init; }
     internal float maxAllowedCharge { get; init; } = 50f;
     public static implicit operator bool(BatteryItem? battery) => battery != null;
 }
 
-internal sealed class Container;
+internal sealed partial class Container;
 
 internal sealed class Body
 {

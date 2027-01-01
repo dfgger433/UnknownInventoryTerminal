@@ -28,9 +28,23 @@ namespace UnknownInventoryTerminal.Core
         /// <param name="containerName">Human-readable parent path.</param>
         /// <param name="nativeItem">Real item reference; never a reconstructed item.</param>
         /// <param name="icon">Optional native sprite or texture.</param>
-        /// <param name="liquidContentsKey">Canonical key for the liquid types present; empty for an empty container, null when not applicable.</param>
+        /// <param name="liquidContentsKey">Canonical key for the liquid types and amounts; empty for an empty container, null when not applicable.</param>
         public InventoryEntry(string instanceKey, string typeId, string displayName,
             string containerKey, string containerName, object nativeItem, object? icon, string? liquidContentsKey)
+            : this(instanceKey, typeId, displayName, containerKey, containerName, nativeItem, icon, liquidContentsKey, null) { }
+
+        /// <summary>Captures the item state used for exact display grouping, independently of instance identity.</summary>
+        /// <param name="instanceKey">Unique identity within the current game process.</param>
+        /// <param name="typeId">Case-sensitive game item ID.</param>
+        /// <param name="displayName">Current localized item name.</param>
+        /// <param name="containerKey">Unique parent container identity.</param>
+        /// <param name="containerName">Human-readable parent path.</param>
+        /// <param name="nativeItem">Real item reference; never a reconstructed item.</param>
+        /// <param name="icon">Optional native sprite or texture.</param>
+        /// <param name="liquidContentsKey">Liquid composition and amounts, or null for a non-liquid item.</param>
+        /// <param name="itemStateKey">Immutable, ordinal state key, or null for a legacy projection.</param>
+        public InventoryEntry(string instanceKey, string typeId, string displayName,
+            string containerKey, string containerName, object nativeItem, object? icon, string? liquidContentsKey, string? itemStateKey)
         {
             if (string.IsNullOrEmpty(instanceKey)) throw new ArgumentException("Instance key is required.", nameof(instanceKey));
             InstanceKey = instanceKey;
@@ -41,6 +55,7 @@ namespace UnknownInventoryTerminal.Core
             NativeItem = nativeItem ?? throw new ArgumentNullException(nameof(nativeItem));
             Icon = icon;
             LiquidContentsKey = liquidContentsKey;
+            ItemStateKey = itemStateKey;
         }
         /// <summary>Unique instance identity, independent of type ID.</summary>
         public string InstanceKey { get; }
@@ -56,16 +71,20 @@ namespace UnknownInventoryTerminal.Core
         public object NativeItem { get; }
         /// <summary>Native sprite or texture; null when unavailable.</summary>
         public object? Icon { get; }
-        /// <summary>Canonical liquid-type key; empty for empty liquid containers, null for other items.</summary>
+        /// <summary>Liquid types and amounts; empty for empty liquid containers, null for other items.</summary>
         public string? LiquidContentsKey { get; }
+        /// <summary>Opaque snapshot of item data, excluding identity and parent location. Compare ordinally within a session.</summary>
+        public string? ItemStateKey { get; }
+
+        internal (string Type, string? LiquidContents, string? State) GroupKey => (TypeId, LiquidContentsKey, ItemStateKey);
     }
 
     /// <summary>Display grouping mode. Neither mode mutates native inventories.</summary>
     public enum InventoryViewMode
     {
-        /// <summary>Combine instances with the same exact item type ID and liquid contents key.</summary>
+        /// <summary>Combine instances with identical type, liquid contents and item state.</summary>
         Merged,
-        /// <summary>Keep parent containers distinct and group by item type and liquid contents within each.</summary>
+        /// <summary>Keep parent containers distinct and group identical items within each.</summary>
         ByContainer
     }
 
@@ -102,7 +121,7 @@ namespace UnknownInventoryTerminal.Core
     /// <summary>Builds filtered, sorted display rows without changing the source snapshot.</summary>
     public static class InventoryProjection
     {
-        /// <summary>Deduplicates instance identities, filters, then groups by exact type, liquid contents and optional parent identity.</summary>
+        /// <summary>Deduplicates instance identities, filters, then groups by exact type, state, contents and optional parent identity.</summary>
         /// <param name="source">Snapshot of native item projections.</param>
         /// <param name="mode">Merged or by-container view.</param>
         /// <param name="search">Search matcher registry.</param>
@@ -117,11 +136,11 @@ namespace UnknownInventoryTerminal.Core
             var seen = new HashSet<string>(capacity, StringComparer.Ordinal);
             var matches = search.Compile(query);
             bool byContainer = mode == InventoryViewMode.ByContainer;
-            var groups = new Dictionary<(string, string?, string), List<InventoryEntry>>();
+            var groups = new Dictionary<((string, string?, string?), string), List<InventoryEntry>>();
             foreach (var entry in source)
             {
                 if (!seen.Add(entry.InstanceKey) || !matches(entry)) continue;
-                var key = (entry.TypeId, entry.LiquidContentsKey, byContainer ? entry.ContainerKey : "");
+                var key = (entry.GroupKey, byContainer ? entry.ContainerKey : "");
                 if (!groups.TryGetValue(key, out var group)) groups.Add(key, group = new List<InventoryEntry>(1));
                 group.Add(entry);
             }
@@ -165,7 +184,8 @@ namespace UnknownInventoryTerminal.Core
             if (result == 0) result = names.Compare(a.DisplayName, b.DisplayName);
             if (result == 0) result = string.CompareOrdinal(a.TypeId, b.TypeId);
             if (result == 0 && byContainer) result = string.CompareOrdinal(a.ContainerKey, b.ContainerKey);
-            return result != 0 ? result : string.CompareOrdinal(a.LiquidContentsKey, b.LiquidContentsKey);
+            if (result == 0) result = string.CompareOrdinal(a.LiquidContentsKey, b.LiquidContentsKey);
+            return result != 0 ? result : string.CompareOrdinal(a.ItemStateKey, b.ItemStateKey);
         }
     }
 }

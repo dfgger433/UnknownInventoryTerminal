@@ -13,14 +13,19 @@ namespace UnknownInventoryTerminal
         internal static string? CaptureKey(Item item)
         {
             if (!item.TryGetComponent<WaterContainerItem>(out var liquid)) return null;
-            var ids = new SortedSet<string>(StringComparer.Ordinal);
+            var amounts = new SortedDictionary<string, double>(StringComparer.Ordinal);
             if (liquid.stack != null)
                 foreach (var stack in liquid.stack)
-                    if (stack != null && stack.amount > 0f && !float.IsInfinity(stack.amount) &&
-                        !string.IsNullOrEmpty(stack.liquidId)) ids.Add(stack.liquidId);
+                {
+                    if (stack == null || !(stack.amount > 0f) || float.IsInfinity(stack.amount) ||
+                        string.IsNullOrEmpty(stack.liquidId)) continue;
+                    amounts.TryGetValue(stack.liquidId, out var amount);
+                    amounts[stack.liquidId] = amount + stack.amount;
+                }
 
-            // Amount and stack order do not affect grouping. Length prefixes avoid collisions with modded IDs.
-            return string.Concat(ids.Select(id => id.Length.ToString(CultureInfo.InvariantCulture) + ":" + id));
+            // Stack order is immaterial. Preserve each component's amount, not the rounded UI total.
+            return string.Concat(amounts.Select(pair => pair.Key.Length.ToString(CultureInfo.InvariantCulture) + ":" +
+                pair.Key + BitConverter.DoubleToInt64Bits(pair.Value).ToString("X16", CultureInfo.InvariantCulture)));
         }
     }
 }
