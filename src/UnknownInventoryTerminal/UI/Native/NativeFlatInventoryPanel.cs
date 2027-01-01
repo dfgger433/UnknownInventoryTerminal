@@ -30,13 +30,14 @@ namespace UnknownInventoryTerminal
             internal NativeFlatInventoryPanel Owner = null!;
             internal Image Icon = null!;
             internal TextMeshProUGUI Label = null!;
+            internal int Slot;
             internal string BrowseId = "";
             internal string DisplayName = "";
             internal string? RecipeName;
 
             private bool CanClick(PointerEventData e) => !e.used && !e.dragging && e.eligibleForClick &&
                 e.pointerCurrentRaycast.gameObject == gameObject && Owner._visible && Owner._query == SearchApi.Query &&
-                Owner._craftTiles.TryGetValue(BrowseId, out var current) && current == this && Plugin.CanClickPattern(PlayerCamera.main);
+                isActiveAndEnabled && Owner._craftTiles.TryGetValue(Slot, out var current) && current == this && Plugin.CanClickPattern(PlayerCamera.main);
 
             public void OnPointerDown(PointerEventData e)
             {
@@ -56,15 +57,19 @@ namespace UnknownInventoryTerminal
             }
         }
 
-        private sealed class TilePointer : MonoBehaviour, IPointerClickHandler
+        private sealed class TilePointer : MonoBehaviour, IPointerDownHandler, IPointerClickHandler
         {
             internal NativeFlatInventoryPanel Owner = null!;
             internal (string Type, string? LiquidContents)? Group;
             internal int Count;
             internal InvButton? ItemButton;
+            private (string Type, string? LiquidContents)? _pressed;
+            public void OnPointerDown(PointerEventData e) => _pressed = Group;
+            private void OnDisable() => _pressed = null;
             public void OnPointerClick(PointerEventData e)
             {
-                if (Group.HasValue && e.button == PointerEventData.InputButton.Left) Owner.ChangeSelection(Group);
+                if (Group.HasValue && _pressed == Group && e.button == PointerEventData.InputButton.Left) Owner.ChangeSelection(Group);
+                _pressed = null;
             }
         }
 
@@ -91,13 +96,15 @@ namespace UnknownInventoryTerminal
             }
         }
 
-        private enum TileKind { Group, Instance, Pinned }
         private readonly ManualLogSource _log;
         private readonly Ae2TerminalSkin _skin;
         private readonly NativeLoadoutPanel _loadout;
         private readonly TerminalPins<Body, Item> _pins = new(Ae2TerminalLayout.Columns);
-        private readonly Dictionary<(string Key, TileKind Kind, string? LiquidContents), Tile> _tiles = new();
-        private readonly Dictionary<string, CraftTile> _craftTiles = new(StringComparer.OrdinalIgnoreCase);
+        // Positive/zero slots form a ring over the viewport. Negative slots belong to pins.
+        private readonly Dictionary<int, Tile> _tiles = new();
+        private readonly Dictionary<int, CraftTile> _craftTiles = new();
+        private readonly StorageGrid _grid = new();
+        private GameObject? _prefab;
         private readonly PatternPress _patternPress = new();
         internal void CancelPatternPress() => _patternPress.Cancel();
         private bool _recipesUnavailable, _browseAvailable;
@@ -108,13 +115,11 @@ namespace UnknownInventoryTerminal
         private TextMeshProUGUI? _pinPageLabel;
         private Button? _pinPager;
         private bool _hasPinnedRow, _hasPinnedPager;
-        private int _storageTileCount;
         private GameObject? _root;
         private RectTransform? _windowSurface, _board, _panel, _viewport, _content, _lower, _extensionRoot;
         internal RectTransform? ExtensionRoot => _visible && _root && _root!.activeInHierarchy && _extensionRoot ? _extensionRoot : null;
         internal bool ContainsExtension(GameObject target) => _extensionRoot && target &&
             (target.transform == _extensionRoot || target.transform.IsChildOf(_extensionRoot!));
-        private GridLayoutGroup? _grid;
         private Slider? _slider;
         private Image? _thumb;
         private InvButton? _automaticTarget;
@@ -145,7 +150,7 @@ namespace UnknownInventoryTerminal
         private Image[] _actionBarParts = null!;
         private Ae2Image _actionBarArt = Ae2Image.VerticalButtonsBg;
         private TerminalDragAction _dragActionLayout;
-        private IReadOnlyList<InventoryEntry> _entries = Array.Empty<InventoryEntry>();
+        private IReadOnlyList<InventoryRow> _rows = Array.Empty<InventoryRow>();
         private (string Type, string? LiquidContents)? _selectionKey;
         private Rect _bounds, _windowBounds, _scrollTrackBounds;
         private Ae2TerminalLayout _layout = new Ae2TerminalLayout(1280, 720);
@@ -297,7 +302,7 @@ namespace UnknownInventoryTerminal
             return _automaticTarget;
         }
 
-        internal void SetEntries(IEnumerable<InventoryEntry> entries, IReadOnlyList<CraftableEntry>? craftable,
+        internal void SetEntries(IReadOnlyList<InventoryRow> rows, IReadOnlyList<CraftableEntry>? craftable,
             TerminalBrowseMode mode, bool browseAvailable = false)
         {
             if (_query != SearchApi.Query || _browseMode != mode)
@@ -310,7 +315,7 @@ namespace UnknownInventoryTerminal
             }
             _browseAvailable = browseAvailable;
             _browseMode = mode;
-            _entries = entries.Where(e => e.NativeItem is Item item && item).ToArray();
+            _rows = rows;
             _recipesUnavailable = craftable == null;
             _craftableEntries = craftable ?? Array.Empty<CraftableEntry>();
             _dirty = true;
@@ -379,6 +384,9 @@ namespace UnknownInventoryTerminal
                 _selectionKey = null;
                 _scrollRow = 0;
                 _dirty = true;
+                _grid.Clear();
+                foreach (var tile in _tiles.Values) Release(tile);
+                foreach (var tile in _craftTiles.Values) Release(tile);
                 _loadout.Reset();
                 Chrome?.ReleaseSearchFocus();
                 _itemTooltip?.Hide();
@@ -492,11 +500,9 @@ namespace UnknownInventoryTerminal
             var viewport = Add(panel.transform, "Storage slot viewport", typeof(RectMask2D));
             _viewport = viewport.GetComponent<RectTransform>();
             _storageHighlight = Ae2TerminalSkin.CreateSlotHighlight(_viewport);
-            var content = Add(viewport.transform, "Storage slots", typeof(GridLayoutGroup));
+            var content = Add(viewport.transform, "Storage slots");
             _content = content.GetComponent<RectTransform>();
-            _grid = content.GetComponent<GridLayoutGroup>();
-            _grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            _grid.constraintCount = Ae2TerminalLayout.Columns;
+            Stretch(_content, Vector2.zero, Vector2.zero);
 
             var scroll = Add(panel.transform, "Storage scrollbar", typeof(Image), typeof(Slider));
             var track = scroll.GetComponent<Image>();
@@ -588,7 +594,6 @@ namespace UnknownInventoryTerminal
             _loadout.SetLayout(_layout);
             LayoutBoard();
             LayoutButtonBar();
-            _grid!.cellSize = new Vector2(stride, stride);
             foreach (var tile in _tiles.Values)
             {
                 if (!tile.Button) continue;
@@ -597,7 +602,7 @@ namespace UnknownInventoryTerminal
             }
             foreach (var tile in _craftTiles.Values)
                 if (tile) SizeCraftTile(tile);
-            UpdateScroll(_storageTileCount);
+            if (!_dirty) UpdateScroll();
         }
 
         // AE2 MEStorageScreen.drawBG: header, first row, middle rows, last row, then the bottom part, each at its source size.
@@ -859,14 +864,41 @@ namespace UnknownInventoryTerminal
         {
             if (_scrollRow != row) CancelPatternPress();
             _scrollRow = row;
-            Position(_content!, new Rect(0, -row * Ae2TerminalLayout.Pitch * _layout.Scale,
-                Ae2TerminalLayout.Columns * Ae2TerminalLayout.Pitch * _layout.Scale,
-                Ae2TerminalLayout.ContentRows(_storageTileCount) * Ae2TerminalLayout.Pitch * _layout.Scale));
+            var view = _grid.Visible(row, _layout.StorageRows(_hasPinnedRow));
+            int stride = Ae2TerminalLayout.Pitch * _layout.Scale;
+            for (int i = view.Start; i < view.End; i++)
+            {
+                int slot = view.Slot(i);
+                int offset = i - view.Start;
+                var bounds = new Rect(offset % Ae2TerminalLayout.Columns * stride,
+                    offset / Ae2TerminalLayout.Columns * stride, stride, stride);
+                var cell = _grid[i];
+                if (cell.Output is { } recipe)
+                {
+                    if (_tiles.TryGetValue(slot, out var old)) Release(old);
+                    BindCraftable(recipe, slot, bounds);
+                }
+                else
+                {
+                    if (_craftTiles.TryGetValue(slot, out var old)) Release(old);
+                    if (cell.Entry?.NativeItem is Item item && item && _prefab)
+                        Bind(slot, item, cell.Row, bounds);
+                    else if (_tiles.TryGetValue(slot, out var stale)) Release(stale);
+                }
+            }
+            // Only a short last page or a resized viewport leaves unused slots.
+            foreach (var pair in _tiles)
+                if (pair.Key >= 0 && !view.Mounted(pair.Key)) Release(pair.Value);
+            foreach (var pair in _craftTiles)
+                if (!view.Mounted(pair.Key)) Release(pair.Value);
         }
 
-        private void UpdateScroll(int count)
+        private void UpdateScroll()
         {
-            var max = Mathf.Max(0, Ae2TerminalLayout.ContentRows(count) - _layout.StorageRows(_hasPinnedRow));
+            var max = Mathf.Max(0, Ae2TerminalLayout.ContentRows(_grid.Count) - _layout.StorageRows(_hasPinnedRow));
+            var row = Mathf.Clamp(_scrollRow, 0, max);
+            // Clamp silently before changing maxValue; Slider can otherwise re-enter MoveToRow.
+            if (_slider!.value > max) _slider.SetValueWithoutNotify(row);
             _slider!.maxValue = max;
             _slider.interactable = max > 0;
             if (_thumbEnabled != (max > 0))
@@ -874,7 +906,6 @@ namespace UnknownInventoryTerminal
                 _thumbEnabled = max > 0;
                 _skin.Apply(_thumb!, _thumbEnabled ? Ae2Image.Thumb : Ae2Image.ThumbDisabled, Ae2TerminalSkin.Slot);
             }
-            var row = Mathf.Clamp(_scrollRow, 0, max);
             _slider.SetValueWithoutNotify(row);
             MoveToRow(row);
         }
@@ -915,124 +946,96 @@ namespace UnknownInventoryTerminal
                 _hasPinnedPager = hasPinnedPager;
                 ApplyLayout();
             }
-            var rows = showStorage
-                ? InventoryProjection.Build(_entries.Where(e => e.NativeItem is Item item && item && !_pins.Contains(item)),
-                    InventoryViewMode.Merged, SearchApi.Matchers, "")
-                : Array.Empty<InventoryRow>();
-            var craftables = BrowseProjection.Craftables(_browseMode, _entries, _craftableEntries);
-            var prefab = showStorage ? Resources.Load<GameObject>("ContainerItem") : null;
-            if (showStorage && !prefab && !_prefabWarning)
+            // Keep API rows intact. A pin can remove the representative of a mixed-name group.
+            var rows = _rows;
+            if (showStorage && (_pins.Count != 0 || _sortMode == TerminalSortMode.Rules))
+                rows = InventoryProjection.FilterMerged(_rows, e => e.NativeItem is Item item && item && !_pins.Contains(item));
+            var craftables = BrowseProjection.Craftables(_browseMode, _rows, _craftableEntries);
+            if (showStorage && !_prefab) _prefab = Resources.Load<GameObject>("ContainerItem");
+            if (showStorage && !_prefab && !_prefabWarning)
             {
                 _log.LogWarning("Native ContainerItem prefab is unavailable; flat interaction is disabled.");
                 _prefabWarning = true;
             }
-            var liveKeys = new HashSet<(string Key, TileKind Kind, string? LiquidContents)>();
+            if (!showStorage || !_prefab) rows = Array.Empty<InventoryRow>();
             var selection = _selectionKey.HasValue ? rows.FirstOrDefault(row => RowKey(row) == _selectionKey.Value) : null;
             if (selection == null) _selectionKey = null;
-            var index = 0;
-            if (prefab && selection != null)
-            {
-                foreach (var entry in selection.Instances)
-                    Bind(prefab!, (entry.InstanceKey, TileKind.Instance, null), (Item)entry.NativeItem, null, 1, ref index, liveKeys);
-            }
-            var liveCrafts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (selection == null)
-            {
-                if (!showStorage)
-                {
-                    // Preserve NEI's own OrderPatternQuery ordering in craftable-only mode.
-                    foreach (var output in craftables)
-                        if (liveCrafts.Add(output.BrowseId)) BindCraftable(output, index++);
-                }
-                else
-                {
-                    var ruleRows = _sortMode == TerminalSortMode.Rules ? InventoryRuleSorterBridge.TrySort(_log, rows, _descending) : null;
-                    var tiles = (ruleRows ?? rows).Select(row => (Stored: (InventoryRow?)row, Output: (CraftableEntry?)null))
-                        .Concat(craftables.Select(output => (Stored: (InventoryRow?)null, Output: (CraftableEntry?)output)));
-                    // Rule sorting uses live storage metadata. NEI recipe outputs follow in NEI order.
-                    if (ruleRows == null)
-                    {
-                        if (craftables.Count != 0)
-                            tiles = tiles.OrderBy(tile => tile.Stored?.First.DisplayName ?? tile.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
-                                .ThenBy(tile => tile.Stored?.First.TypeId ?? tile.Output!.TypeId, StringComparer.Ordinal)
-                                .ThenBy(tile => tile.Stored?.First.LiquidContentsKey, StringComparer.Ordinal);
-                        if (_sortMode == TerminalSortMode.Quantity)
-                            tiles = _descending ? tiles.OrderByDescending(tile => tile.Stored?.Count ?? 0) : tiles.OrderBy(tile => tile.Stored?.Count ?? 0);
-                        else if (_sortMode == TerminalSortMode.Name && _descending) tiles = tiles.Reverse();
-                    }
-                    foreach (var tile in tiles)
-                    {
-                        if (tile.Output is { } output)
-                        {
-                            if (liveCrafts.Add(output.BrowseId)) BindCraftable(output, index++);
-                        }
-                        else if (prefab && tile.Stored is { } row)
-                        {
-                            var key = RowKey(row);
-                            Bind(prefab!, (key.Type, TileKind.Group, key.LiquidContents), (Item)row.First.NativeItem, row.Count > 1 ? key : null,
-                                row.Count, ref index, liveKeys);
-                        }
-                    }
-                }
-            }
-            foreach (var key in _craftTiles.Keys.Where(key => !liveCrafts.Contains(key)).ToArray())
-            {
-                DestroyNode(_craftTiles[key].gameObject);
-                _craftTiles.Remove(key);
-            }
-            _storageTileCount = index;
-            if (prefab && hasPinnedRow)
-            {
-                index = 0;
+            var ruleRows = showStorage && selection == null && _sortMode == TerminalSortMode.Rules
+                ? InventoryRuleSorterBridge.TrySort(_log, rows, _descending) : null;
+            _grid.Build(rows, craftables, _browseMode, _sortMode, _descending, selection, ruleRows);
+            int pins = 0;
+            if (_prefab && hasPinnedRow)
                 foreach (var item in _pins.VisibleItems())
-                    Bind(prefab!, (GameInventoryAdapter.Key(item), TileKind.Pinned, null), item, null, 1, ref index, liveKeys);
-            }
-            foreach (var key in _tiles.Keys.Where(key => !liveKeys.Contains(key)).ToArray())
-            {
-                DestroyTile(_tiles[key]);
-                _tiles.Remove(key);
-            }
+                    Bind(-(++pins), item, null, default);
+            foreach (var pair in _tiles)
+                if (pair.Key < -pins) Release(pair.Value);
             LayoutButtonBar();
             _empty!.text = TerminalText.Get(!showStorage ? (_recipesUnavailable ? "inventory.recipesUnavailable" : "inventory.recipesEmpty") :
-                !prefab ? "inventory.unavailable" : rows.Count == 0 ? "inventory.empty" : "inventory.buttonError");
-            _empty.gameObject.SetActive(_storageTileCount == 0);
-            UpdateScroll(_storageTileCount);
+                !_prefab ? "inventory.unavailable" : rows.Count == 0 ? "inventory.empty" : "inventory.buttonError");
+            _empty.gameObject.SetActive(_grid.Count == 0);
+            UpdateScroll();
             _dirty = false;
         }
 
-        private void Bind(GameObject prefab, (string Key, TileKind Kind, string? LiquidContents) key, Item item,
-            (string Type, string? LiquidContents)? group, int count, ref int index,
-            HashSet<(string Key, TileKind Kind, string? LiquidContents)> liveKeys)
+        private static void Release(Tile tile)
         {
-            try
-            {
-                if (!_tiles.TryGetValue(key, out var tile) || !tile.Root || !tile.Button)
-                {
-                    if (tile != null) DestroyTile(tile);
-                    tile = CreateTile(prefab, item, key.Kind == TileKind.Pinned ? _pinnedRow! : _content!);
-                    _tiles[key] = tile;
-                }
-                tile.Button.refItem = item;
-                tile.Button.UpdateGraphic();
-                tile.Pointer.Group = group;
-                tile.Pointer.Count = count;
-                // Group clicks stay on the fixed cell; singletons relay actions to the native InvButton.
-                tile.Count.text = count > 1 ? count.ToString(CultureInfo.InvariantCulture) : "";
-                if (key.Kind == TileKind.Pinned)
-                {
-                    tile.PinColumn = index;
-                    PositionPinnedTile(tile);
-                }
-                else tile.Root.transform.SetSiblingIndex(index);
-                index++;
-                liveKeys.Add(key);
-            }
-            catch (Exception ex) { _log.LogWarning("Native item tile failed for " + item.id + ": " + ex.Message); }
+            if (!tile.Root || !tile.Root.activeSelf) return;
+            tile.Root.SetActive(false);
+            if (tile.Button) tile.Button.refItem = null!;
+            tile.Pointer.Group = null;
         }
 
-        private void BindCraftable(CraftableEntry entry, int index)
+        private void Release(CraftTile tile)
         {
-            if (!_craftTiles.TryGetValue(entry.BrowseId, out var tile) || !tile || !tile.gameObject)
+            if (!tile || !tile.gameObject.activeSelf) return;
+            _patternPress.Leave(tile);
+            tile.gameObject.SetActive(false);
+            tile.Icon.sprite = null;
+        }
+
+        private void Bind(int slot, Item item, InventoryRow? row, Rect bounds)
+        {
+            _tiles.TryGetValue(slot, out var tile);
+            try
+            {
+                bool created = tile == null || !tile.Root || !tile.Button;
+                if (created)
+                {
+                    if (tile != null) DestroyTile(tile);
+                    tile = CreateTile(_prefab!, item, slot < 0 ? _pinnedRow! : _content!);
+                    _tiles[slot] = tile;
+                }
+                var changed = !ReferenceEquals(tile!.Button.refItem, item);
+                if (changed) Release(tile);
+                tile.Button.refItem = item;
+                if (changed) tile.Button.UpdateRefs();
+                if (!tile.Root.activeSelf) tile.Root.SetActive(true);
+                if (created || changed || _dirty) tile.Button.UpdateGraphic();
+                tile.Pointer.Group = row is { Count: > 1 } ? RowKey(row) : null;
+                // Group clicks stay on the fixed cell; singletons relay actions to the native InvButton.
+                int count = row?.Count ?? 1;
+                if (tile.Pointer.Count != count)
+                {
+                    tile.Pointer.Count = count;
+                    tile.Count.text = count > 1 ? count.ToString(CultureInfo.InvariantCulture) : "";
+                }
+                if (slot < 0)
+                {
+                    tile.PinColumn = -slot - 1;
+                    PositionPinnedTile(tile);
+                }
+                else Position((RectTransform)tile.Root.transform, bounds);
+            }
+            catch (Exception ex)
+            {
+                if (tile != null) Release(tile);
+                _log.LogWarning("Native item tile failed for " + item.id + ": " + ex.Message);
+            }
+        }
+
+        private void BindCraftable(CraftableEntry entry, int slot, Rect bounds)
+        {
+            if (!_craftTiles.TryGetValue(slot, out var tile) || !tile || !tile.gameObject)
             {
                 var root = Add(_content!, "Recipe " + entry.TypeId, typeof(Image), typeof(CraftTile));
                 var face = root.GetComponent<Image>();
@@ -1047,8 +1050,12 @@ namespace UnknownInventoryTerminal
                 tile.Label.color = Color.white;
                 tile.Label.fontStyle = FontStyles.Bold;
                 tile.Label.text = "C";
-                _craftTiles[entry.BrowseId] = tile;
+                tile.Slot = slot;
+                _craftTiles[slot] = tile;
+                SizeCraftTile(tile);
             }
+            if (tile.BrowseId != entry.BrowseId) _patternPress.Leave(tile);
+            if (!tile.gameObject.activeSelf) tile.gameObject.SetActive(true);
             tile.BrowseId = entry.BrowseId;
             tile.DisplayName = entry.DisplayName;
             tile.RecipeName = entry.RecipeName;
@@ -1064,8 +1071,7 @@ namespace UnknownInventoryTerminal
                 tile.Icon.sprite = null;
                 tile.Icon.enabled = false;
             }
-            tile.transform.SetSiblingIndex(index);
-            SizeCraftTile(tile);
+            Position((RectTransform)tile.transform, bounds);
         }
 
         private void SizeCraftTile(CraftTile tile)

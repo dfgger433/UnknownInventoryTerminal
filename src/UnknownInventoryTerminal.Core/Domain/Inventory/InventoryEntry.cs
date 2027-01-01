@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace UnknownInventoryTerminal.Core
 {
@@ -73,9 +72,11 @@ namespace UnknownInventoryTerminal.Core
     /// <summary>A display row retains every underlying real instance.</summary>
     public sealed class InventoryRow
     {
-        internal InventoryRow(IEnumerable<InventoryEntry> entries)
+        internal InventoryRow(List<InventoryEntry> entries, bool sorted = false)
         {
-            Instances = Array.AsReadOnly(entries.ToArray());
+            // The projection owns this list and never mutates it after publication.
+            if (!sorted && entries.Count > 1) entries.Sort((a, b) => string.CompareOrdinal(a.InstanceKey, b.InstanceKey));
+            Instances = entries.AsReadOnly();
         }
         /// <summary>Instances represented by this row; choose one explicitly for interaction.</summary>
         public IReadOnlyList<InventoryEntry> Instances { get; }
@@ -83,6 +84,19 @@ namespace UnknownInventoryTerminal.Core
         public int Count => Instances.Count;
         /// <summary>Representative entry for text and icon rendering.</summary>
         public InventoryEntry First => Instances[0];
+
+        internal InventoryRow? Filter(Func<InventoryEntry, bool> keep)
+        {
+            int i = 0;
+            while (i < Count && keep(Instances[i])) i++;
+            if (i == Count) return this;
+            if (Count == 1) return null;
+            var subset = new List<InventoryEntry>();
+            for (int j = 0; j < i; j++) subset.Add(Instances[j]);
+            for (i++; i < Count; i++)
+                if (keep(Instances[i])) subset.Add(Instances[i]);
+            return subset.Count == 0 ? null : new InventoryRow(subset, sorted: true);
+        }
     }
 
     /// <summary>Builds filtered, sorted display rows without changing the source snapshot.</summary>
@@ -99,17 +113,59 @@ namespace UnknownInventoryTerminal.Core
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (search == null) throw new ArgumentNullException(nameof(search));
-            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int capacity = source is IReadOnlyCollection<InventoryEntry> items ? items.Count : 0;
+            var seen = new HashSet<string>(capacity, StringComparer.Ordinal);
             var matches = search.Compile(query);
-            var entries = source.Where(e => seen.Add(e.InstanceKey) && matches(e));
-            return Array.AsReadOnly(entries.GroupBy(e => (e.TypeId, e.LiquidContentsKey,
-                    Parent: mode == InventoryViewMode.ByContainer ? e.ContainerKey : ""))
-                .Select(g => new InventoryRow(g.OrderBy(e => e.InstanceKey, StringComparer.Ordinal)))
-                .OrderBy(r => mode == InventoryViewMode.ByContainer ? r.First.ContainerName : "", StringComparer.OrdinalIgnoreCase)
-                .ThenBy(r => r.First.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(r => r.First.TypeId, StringComparer.Ordinal)
-                .ThenBy(r => mode == InventoryViewMode.ByContainer ? r.First.ContainerKey : "", StringComparer.Ordinal)
-                .ThenBy(r => r.First.LiquidContentsKey, StringComparer.Ordinal).ToArray());
+            bool byContainer = mode == InventoryViewMode.ByContainer;
+            var groups = new Dictionary<(string, string?, string), List<InventoryEntry>>();
+            foreach (var entry in source)
+            {
+                if (!seen.Add(entry.InstanceKey) || !matches(entry)) continue;
+                var key = (entry.TypeId, entry.LiquidContentsKey, byContainer ? entry.ContainerKey : "");
+                if (!groups.TryGetValue(key, out var group)) groups.Add(key, group = new List<InventoryEntry>(1));
+                group.Add(entry);
+            }
+            var rows = new InventoryRow[groups.Count];
+            int index = 0;
+            foreach (var group in groups.Values) rows[index++] = new InventoryRow(group);
+            // Distinct groups always differ in at least one of the ordinal tie breakers.
+            Array.Sort(rows, (a, b) => Compare(a.First, b.First, byContainer));
+            return Array.AsReadOnly(rows);
+        }
+
+        // Subsets keep their instance order and grouping. Only a different representative
+        // can affect the name order. Do not mutate rows held by TerminalItemsApi callers.
+        internal static IReadOnlyList<InventoryRow> FilterMerged(IReadOnlyList<InventoryRow> rows, Func<InventoryEntry, bool> keep)
+        {
+            List<InventoryRow>? result = null;
+            bool reorder = false;
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                var filtered = row.Filter(keep);
+                if (result == null)
+                {
+                    if (ReferenceEquals(row, filtered)) continue;
+                    result = new List<InventoryRow>(rows.Count);
+                    for (int j = 0; j < r; j++) result.Add(rows[j]);
+                }
+                if (filtered == null) continue;
+                reorder |= row.First.DisplayName != filtered.First.DisplayName;
+                result.Add(filtered);
+            }
+            if (result == null) return rows;
+            if (reorder) result.Sort((a, b) => Compare(a.First, b.First, false));
+            return result.AsReadOnly();
+        }
+
+        private static int Compare(InventoryEntry a, InventoryEntry b, bool byContainer)
+        {
+            var names = StringComparer.OrdinalIgnoreCase;
+            int result = byContainer ? names.Compare(a.ContainerName, b.ContainerName) : 0;
+            if (result == 0) result = names.Compare(a.DisplayName, b.DisplayName);
+            if (result == 0) result = string.CompareOrdinal(a.TypeId, b.TypeId);
+            if (result == 0 && byContainer) result = string.CompareOrdinal(a.ContainerKey, b.ContainerKey);
+            return result != 0 ? result : string.CompareOrdinal(a.LiquidContentsKey, b.LiquidContentsKey);
         }
     }
 }

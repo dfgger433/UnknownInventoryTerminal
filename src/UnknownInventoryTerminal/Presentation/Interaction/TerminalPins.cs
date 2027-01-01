@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace UnknownInventoryTerminal
 {
@@ -9,11 +10,17 @@ namespace UnknownInventoryTerminal
     internal sealed class TerminalPins<TOwner, TItem>(int pageSize) where TOwner : class where TItem : class
     {
         private readonly List<TItem> _items = new();
+        private readonly HashSet<TItem> _pinned = new(new Identity());
+        private sealed class Identity : IEqualityComparer<TItem>
+        {
+            public bool Equals(TItem? x, TItem? y) => ReferenceEquals(x, y);
+            public int GetHashCode(TItem obj) => RuntimeHelpers.GetHashCode(obj);
+        }
         private TOwner? _owner;
         internal int Page { get; private set; }
         internal int Count => _items.Count;
         internal int PageCount => (_items.Count + pageSize - 1) / pageSize;
-        internal bool Contains(TItem item) => IndexOf(item) >= 0;
+        internal bool Contains(TItem item) => _pinned.Contains(item);
 
         // Move the pinned item to the requested list position.
         internal bool Move(TItem item, int destinationIndex)
@@ -42,15 +49,16 @@ namespace UnknownInventoryTerminal
             if (ReferenceEquals(_owner, owner)) return;
             _owner = owner;
             _items.Clear();
+            _pinned.Clear();
             Page = 0;
         }
 
         internal void Toggle(TItem item)
         {
-            var index = IndexOf(item);
-            if (index >= 0)
+            if (!_pinned.Add(item))
             {
-                _items.RemoveAt(index);
+                _pinned.Remove(item);
+                _items.RemoveAt(IndexOf(item));
                 ClampPage();
             }
             else
@@ -62,7 +70,7 @@ namespace UnknownInventoryTerminal
 
         internal void Prune(Predicate<TItem> keep)
         {
-            _items.RemoveAll(item => !keep(item));
+            _items.RemoveAll(item => !keep(item) && _pinned.Remove(item));
             ClampPage();
         }
 

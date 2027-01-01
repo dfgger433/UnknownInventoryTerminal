@@ -6,4 +6,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnknownInventoryTerminal" />
+    <InternalsVisibleTo Include="UnknownInventoryTerminal.Tests" />
+  </ItemGroup>
 </Project>

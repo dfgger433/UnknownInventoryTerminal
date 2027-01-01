@@ -89,38 +89,36 @@ static void Measure(string name, Action action, int repetitions = 3)
     Console.WriteLine($"{name,-16} {time[4],10:F3} us  {bytes[4],10} B");
 }
 
-// 0.7.12 TerminalWindow.Rebuild + NativeFlatInventoryPanel.Synchronize, without Unity.
+// Same synthetic entries as the baseline; include snapshot equality checks, not Unity reads.
 // Enumerate one hit candidate per mounted cell; this is NOT a GPU/Unity frame time.
 internal sealed class View
 {
-    private string[] _cells = [];
-    internal int Count => _cells.Length;
-    internal int Active => Count;
+    private readonly StorageProjection _projection = new();
+    private readonly StorageGrid _grid = new();
+    private IReadOnlyList<InventoryEntry> _previous = [];
+    internal int Count => _grid.Count;
+    internal int Active => _grid.Visible(0, 3).End;
     internal void Project(InventoryEntry[] source, SearchRegistry search, string query, TerminalBrowseMode mode,
         bool quantity, IReadOnlyList<CraftableEntry> outputs)
     {
-        var rows = InventoryProjection.Build(source, InventoryViewMode.Merged, search, query);
-        var entries = rows.SelectMany(r => r.Instances).ToArray().Where(e => e.NativeItem != null).ToArray();
-        var shown = BrowseProjection.ShowsStorage(mode)
-            ? InventoryProjection.Build(entries.Where(e => e.NativeItem != null), InventoryViewMode.Merged, search, "") : [];
-        var recipes = BrowseProjection.Craftables(mode, entries, outputs);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var tiles = shown.Select(r => (Row: (InventoryRow?)r, Output: (CraftableEntry?)null))
-            .Concat(recipes.Select(c => (Row: (InventoryRow?)null, Output: (CraftableEntry?)c)));
-        if (recipes.Count != 0 && BrowseProjection.ShowsStorage(mode))
-            tiles = tiles.OrderBy(t => t.Row?.First.DisplayName ?? t.Output!.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(t => t.Row?.First.TypeId ?? t.Output!.TypeId, StringComparer.Ordinal)
-                .ThenBy(t => t.Row?.First.LiquidContentsKey, StringComparer.Ordinal);
-        if (quantity) tiles = tiles.OrderByDescending(t => t.Row?.Count ?? 0);
-        _cells = tiles.Where(t => t.Output == null || seen.Add(t.Output.BrowseId))
-            .Select(t => t.Row?.First.InstanceKey ?? t.Output!.BrowseId).ToArray();
+        var capture = new StorageProjection.Capture(_previous);
+        foreach (var e in source)
+            capture.Add(e.InstanceKey, e.TypeId, e.DisplayName, e.ContainerKey, e.ContainerName, e.NativeItem, e.Icon, e.LiquidContentsKey);
+        _previous = capture.Finish();
+        var rows = _projection.Rows(_previous, search, query);
+        var recipes = BrowseProjection.Craftables(mode, rows, outputs);
+        _grid.Build(rows, recipes, mode, quantity ? TerminalSortMode.Quantity : TerminalSortMode.Name, quantity, null, null);
     }
 
     internal int Visit(int row)
     {
         int total = 0;
-        for (int i = 0; i < _cells.Length; i++)
-            if ((uint)(i - row * 6) < 18) total += _cells[i].Length;
+        var view = _grid.Visible(row, 3);
+        for (int i = view.Start; i < view.End; i++)
+        {
+            var cell = _grid[i];
+            total += (cell.Entry?.InstanceKey ?? cell.Output!.BrowseId).Length;
+        }
         return total;
     }
 }

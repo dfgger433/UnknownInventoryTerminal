@@ -21,7 +21,8 @@ public sealed class BrowseProjectionTests
     [TestMethod]
     public void CombinedModeHidesStoredItemsWithoutHidingOtherOutputKindsAndCraftableModePreservesNeiOrder()
     {
-        var stored = new[] { new InventoryEntry("1", "part", "Part", "bag", "Bag", new object(), null, "water") };
+        var stored = InventoryProjection.Build(new[] { new InventoryEntry("1", "part", "Part", "bag", "Bag", new object(), null, "water") },
+            InventoryViewMode.Merged, new SearchRegistry(), "");
         var neiCraftables = new[]
         {
             Output("item:part", "part"),

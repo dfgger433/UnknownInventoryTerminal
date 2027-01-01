@@ -391,7 +391,7 @@ namespace UnknownInventoryTerminal.Tests
                 Assert.AreEqual(TerminalButton.Browse, input.Release(hit, 0));
                 mode = BrowseProjection.Next(mode);
                 Assert.AreEqual(expected, mode);
-                var visible = BrowseProjection.Craftables(mode, Array.Empty<Core.InventoryEntry>(), rows);
+                var visible = BrowseProjection.Craftables(mode, Array.Empty<Core.InventoryRow>(), rows);
                 Assert.HasCount(expected == TerminalBrowseMode.Stored ? 0 : 2, visible);
             }
             Assert.IsNotNull(NeiBridge.TryOpenOrder(_log, rows[0].BrowseId, provider.ReturnToBackpack));

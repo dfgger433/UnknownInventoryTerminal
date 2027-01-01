@@ -12,9 +12,10 @@ namespace UnknownInventoryTerminal
     internal sealed class TerminalWindow
     {
         private readonly Ae2TerminalSkin _skin;
-        private readonly Func<IReadOnlyList<InventoryEntry>> _capture;
+        private readonly Func<IReadOnlyList<InventoryEntry>, IReadOnlyList<InventoryEntry>> _capture;
+        private StorageProjection _projection = new();
         private readonly Func<int> _equipmentCount;
-        private readonly Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> _publishNativeEntries;
+        private readonly Action<IReadOnlyList<InventoryRow>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> _publishNativeEntries;
         private TerminalBrowseMode _browseMode;
         private IReadOnlyList<CraftableEntry>? _craftables;
         private bool _browseAvailable;
@@ -52,8 +53,8 @@ namespace UnknownInventoryTerminal
         internal Rect ScreenBounds => new Rect(_rect.x, Screen.height - _rect.yMax, _rect.width, _rect.height);
         internal bool ContainsScreenPoint(Vector2 point) => Visible && ScreenBounds.Contains(point);
 
-        internal TerminalWindow(Ae2TerminalSkin skin, Func<IReadOnlyList<InventoryEntry>> capture, Func<int> equipmentCount,
-            Action<IReadOnlyList<InventoryEntry>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> publishNativeEntries,
+        internal TerminalWindow(Ae2TerminalSkin skin, Func<IReadOnlyList<InventoryEntry>, IReadOnlyList<InventoryEntry>> capture, Func<int> equipmentCount,
+            Action<IReadOnlyList<InventoryRow>, IReadOnlyList<CraftableEntry>?, TerminalBrowseMode, bool> publishNativeEntries,
             Action<Exception> report,
             Action<Rect, Rect, Ae2TerminalLayout, TerminalSortMode, bool> configureNativePanel, Func<bool> canReturn, Action returnToGroups)
         {
@@ -84,8 +85,9 @@ namespace UnknownInventoryTerminal
             _buttons.Reset();
             _snapshot = Array.Empty<InventoryEntry>();
             _rows = Array.Empty<InventoryRow>();
+            _projection = new();
             _craftables = null;
-            _publishNativeEntries(Array.Empty<InventoryEntry>(), null, _browseMode, _browseAvailable);
+            _publishNativeEntries(_rows, null, _browseMode, _browseAvailable);
             HasSnapshot = false;
         }
 
@@ -173,7 +175,7 @@ namespace UnknownInventoryTerminal
                 _browseAvailable = NeiBridge.IsAvailable(Plugin.Log);
                 UpdateSortAvailability();
                 if (!_browseAvailable) _browseMode = TerminalBrowseMode.StoredAndCraftable;
-                _snapshot = _capture();
+                _snapshot = _capture(_snapshot);
                 Rebuild();
                 HasSnapshot = true;
             }
@@ -182,7 +184,8 @@ namespace UnknownInventoryTerminal
                 HasSnapshot = false;
                 _snapshot = Array.Empty<InventoryEntry>();
                 _rows = Array.Empty<InventoryRow>();
-                _publishNativeEntries(Array.Empty<InventoryEntry>(), _craftables, _browseMode, _browseAvailable);
+                _projection = new();
+                _publishNativeEntries(_rows, _craftables, _browseMode, _browseAvailable);
                 _lastQuery = SearchApi.Query;
                 _status = TerminalText.Get("terminal.unavailable");
                 _report(ex);
@@ -195,14 +198,13 @@ namespace UnknownInventoryTerminal
             var recipesDescending = _descending && (_sortMode != TerminalSortMode.Rules || _browseMode == TerminalBrowseMode.Craftable);
             _craftables = _browseAvailable && _browseMode != TerminalBrowseMode.Stored
                 ? NeiBridge.TryQueryCraftables(Plugin.Log, _lastQuery, recipesDescending) : null;
-            _rows = InventoryProjection.Build(_snapshot, InventoryViewMode.Merged, SearchApi.Matchers, _lastQuery);
+            _rows = _projection.Rows(_snapshot, SearchApi.Matchers, _lastQuery);
             ConfigureNativePanel();
-            var entries = _rows.SelectMany(row => row.Instances).ToArray();
-            _publishNativeEntries(entries, _craftables, _browseMode, _browseAvailable);
+            _publishNativeEntries(_rows, _craftables, _browseMode, _browseAvailable);
             if (_browseMode == TerminalBrowseMode.Craftable)
             {
                 _status = _craftables == null ? TerminalText.Get("inventory.recipesUnavailable") :
-                    TerminalText.Format("terminal.recipeStatus", BrowseProjection.Craftables(_browseMode, entries, _craftables).Count);
+                    TerminalText.Format("terminal.recipeStatus", _craftables.Count);
             }
             else _status = TerminalText.Format("terminal.status", _rows.Sum(row => row.Count), _snapshot.Count, _rows.Count);
         }

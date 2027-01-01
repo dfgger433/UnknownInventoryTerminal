@@ -1341,21 +1341,31 @@ namespace UnknownInventoryTerminal
             try { return ButtonBody?.Invoke(button, null) is Body body && PlayerCamera.main && body == PlayerCamera.main.body; }
             catch { return false; }
         }
-        internal static IReadOnlyList<InventoryEntry> Capture()
+        internal static IReadOnlyList<InventoryEntry> Capture(IReadOnlyList<InventoryEntry> previous)
         {
             var camera = PlayerCamera.main;
             if (!IsLocalCamera(camera)) return Array.Empty<InventoryEntry>();
-            var result = new List<InventoryEntry>();
+            var result = new StorageProjection.Capture(previous);
+            Container? last = null;
+            string parentKey = "", parentName = "";
             foreach (var (item, container) in EnumerateItems(camera.body))
             {
                 if (!item || !container || string.IsNullOrEmpty(item.id)) continue;
-                var containerItem = container.GetComponent<Item>();
-                if (!containerItem) continue;
+                // ContainerContents yields each parent's direct children consecutively.
+                if (!ReferenceEquals(last, container))
+                {
+                    var containerItem = container.GetComponent<Item>();
+                    if (!containerItem) continue;
+                    last = container;
+                    parentKey = Key(container);
+                    parentName = containerItem.fullName;
+                }
                 var sprite = item.GetComponent<SpriteRenderer>();
-                result.Add(new InventoryEntry(Key(item), item.id, item.fullName, Key(container), containerItem.fullName,
-                    item, sprite ? sprite.sprite : null, LiquidContentsSnapshot.CaptureKey(item)));
+                var key = result.Current is { } old && ReferenceEquals(item, old.NativeItem) ? old.InstanceKey : Key(item);
+                result.Add(key, item.id, item.fullName, parentKey, parentName, item,
+                    sprite ? sprite.sprite : null, LiquidContentsSnapshot.CaptureKey(item));
             }
-            return result.AsReadOnly();
+            return result.Finish();
         }
         // Membership follows actual direct Container parents to a currently held or
         // worn root. Arbitrary Item components under a transform are not inventory.

@@ -2,14 +2,13 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace UnknownInventoryTerminal.Core
 {
     /// <summary>Extensible search. Call on the Unity main thread, including registration and disposal.</summary>
     public sealed class SearchRegistry
     {
-        private readonly List<Registration> _matchers = new List<Registration>();
+        private Registration[] _matchers = Array.Empty<Registration>();
         private readonly Action<Exception>? _onFailure;
 
         /// <summary>Creates an independent search registry.</summary>
@@ -22,7 +21,10 @@ namespace UnknownInventoryTerminal.Core
         public IDisposable RegisterMatcher(Func<InventoryEntry, string, bool> matcher)
         {
             var registration = new Registration(this, matcher ?? throw new ArgumentNullException(nameof(matcher)));
-            _matchers.Add(registration);
+            // Copy on registration, not once for every missed term. A matcher can dispose
+            // itself or add another provider while the current term is being evaluated.
+            Array.Resize(ref _matchers, _matchers.Length + 1);
+            _matchers[_matchers.Length - 1] = registration;
             return registration;
         }
 
@@ -34,21 +36,42 @@ namespace UnknownInventoryTerminal.Core
 
         internal Func<InventoryEntry, bool> Compile(string? query)
         {
-            var alternatives = (query ?? "").Split('|')
-                .Select(part => part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-                .Where(terms => terms.Length != 0).ToArray();
+            if (string.IsNullOrWhiteSpace(query)) return MatchAll;
+            var alternatives = new List<(string Text, bool IdOnly)[]>();
+            foreach (var part in query!.Split('|'))
+            {
+                var words = part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length == 0) continue;
+                var terms = new (string, bool)[words.Length];
+                for (int i = 0; i < words.Length; i++)
+                    terms[i] = words[i][0] == '*' ? (words[i].Substring(1), true) : (words[i], false);
+                alternatives.Add(terms);
+            }
+            if (alternatives.Count == 0) return MatchAll;
             return entry =>
             {
                 if (entry == null) throw new ArgumentNullException(nameof(entry));
-                return alternatives.Length == 0 || alternatives.Any(terms => terms.All(term => MatchesTerm(entry, term)));
+                foreach (var terms in alternatives)
+                {
+                    bool match = true;
+                    foreach (var term in terms)
+                    {
+                        if (term.IdOnly ? Contains(entry.TypeId, term.Text) : MatchesTerm(entry, term.Text)) continue;
+                        match = false;
+                        break;
+                    }
+                    if (match) return true;
+                }
+                return false;
             };
         }
 
+        private static bool MatchAll(InventoryEntry entry) => entry != null ? true : throw new ArgumentNullException(nameof(entry));
+
         private bool MatchesTerm(InventoryEntry entry, string term)
         {
-            if (term[0] == '*') return Contains(entry.TypeId, term.Substring(1));
             if (Contains(entry.DisplayName, term) || Contains(entry.TypeId, term) || Contains(entry.ContainerName, term)) return true;
-            foreach (var provider in _matchers.ToArray())
+            foreach (var provider in _matchers)
             {
                 if (provider.Disabled) continue;
                 try { if (provider.Matcher(entry, term)) return true; }
@@ -68,7 +91,11 @@ namespace UnknownInventoryTerminal.Core
             internal bool Disabled;
             private readonly SearchRegistry _owner;
             internal Registration(SearchRegistry owner, Func<InventoryEntry, string, bool> matcher) { _owner = owner; Matcher = matcher; }
-            public void Dispose() { Disabled = true; _owner._matchers.Remove(this); }
+            public void Dispose()
+            {
+                Disabled = true;
+                _owner._matchers = Array.FindAll(_owner._matchers, other => other != this);
+            }
         }
     }
 
